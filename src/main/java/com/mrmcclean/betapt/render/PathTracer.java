@@ -231,7 +231,7 @@ public final class PathTracer {
         // effects: FX_* bits (Beta none; Faithful wet surfaces and god rays; Realistic all of them)
         // Off: Beta's own renderer (the path tracer off); the other settings stay as they are
         OFF("Off", DEFAULT_REALISM, 1f, DEFAULT_CLOUD_SHADOWS, true, HELD_EVERYONE, HAND_BETA, true, DENOISER_ADVANCED, REFLECT_WATER, 1, 0),
-        BETA("Beta", 0f, 1f, 0f, false, HELD_OFF, HAND_BETA, false, DENOISER_STANDARD, REFLECT_OFF, 1, 0),
+        BETA("Alpha", 0f, 1f, 0f, false, HELD_OFF, HAND_BETA, false, DENOISER_STANDARD, REFLECT_OFF, 1, 0),
         FAITHFUL("Faithful", DEFAULT_REALISM, 1f, DEFAULT_CLOUD_SHADOWS, true, HELD_EVERYONE, HAND_BETA, true, DENOISER_ADVANCED, REFLECT_WATER, 1,
                 FX_WET | FX_GODRAYS),
         REALISTIC("Realistic", 1f, 1f, 0.85f, true, HELD_EVERYONE, HAND_BETA, true, DENOISER_ADVANCED, REFLECT_ALL, 2, 63),
@@ -286,6 +286,76 @@ public final class PathTracer {
                     && handMode == p.hand && particleLight == p.particles && denoiserMode == p.denoiser
                     && reflections == p.reflections && bounces == p.bounces && effects() == p.effects && denoise) return p;
         return null;
+    }
+
+    /** Formatted preset list for chat with the active preset highlighted. */
+    public String presetList() {
+        Preset active = preset();
+        StringBuilder sb = new StringBuilder();
+        for (Preset p : Preset.values()) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append(p == active ? "*" + p.label + "*" : p.label);
+        }
+        return sb.toString();
+    }
+
+    /** Resolves a preset name or number from /preset <name>. */
+    public static Preset presetByName(String word) {
+        if (word == null) return null;
+        String w = word.trim().toLowerCase(java.util.Locale.ROOT);
+        if (w.equals("off") || w.equals("0")) return Preset.OFF;
+        if (w.equals("alpha") || w.equals("beta") || w.equals("vanilla") || w.equals("1")) return Preset.BETA;
+        if (w.equals("faithful") || w.equals("default") || w.equals("2")) return Preset.FAITHFUL;
+        if (w.equals("realistic") || w.equals("3")) return Preset.REALISTIC;
+        if (w.equals("cinematic") || w.equals("4")) return Preset.CINEMATIC;
+        return null;
+    }
+
+    public void chatPresetList(Minecraft mc) {
+        if (mc != null && mc.gui != null)
+            mc.gui.addChatMessage("Presets (F4 or /preset): " + presetList());
+    }
+
+    private Object announcedWorld;
+
+    /** Announces available presets in chat once when entering a world (skipped during automated tests). */
+    public void announcePresets(Minecraft mc) {
+        if (mc == null || mc.world == null || mc.gui == null) { announcedWorld = null; return; }
+        if (mc.world == announcedWorld) return;
+        if (com.mrmcclean.betapt.test.AlphaTest.running() || com.mrmcclean.betapt.test.AutoTest.running()
+                || com.mrmcclean.betapt.test.ModTest.running() || com.mrmcclean.betapt.bots.BotTest.ON) return;
+        announcedWorld = mc.world;
+        chatPresetList(mc);
+    }
+
+    /** Handles /preset [name] chat commands. Returns true if the message was a /preset command. */
+    public boolean handlePresetCommand(Minecraft mc, String msg) {
+        if (msg == null) return false;
+        String t = msg.trim();
+        String low = t.toLowerCase(java.util.Locale.ROOT);
+        if (!low.equals("/preset") && !low.startsWith("/preset ") && !low.equals("/presets") && !low.startsWith("/presets ")) return false;
+        int sp = t.indexOf(' ');
+        String arg = sp < 0 ? "" : t.substring(sp + 1).trim();
+        if (arg.isEmpty()) {
+            chatPresetList(mc);
+            return true;
+        }
+        Preset chosen = presetByName(arg);
+        if (chosen == null) {
+            if (mc != null && mc.gui != null) mc.gui.addChatMessage("Unknown preset '" + arg + "'. Choices: " + presetList());
+            return true;
+        }
+        apply(chosen);
+        com.mrmcclean.betapt.config.PtSettings.save();
+        if (mc != null && mc.gui != null) {
+            mc.gui.addChatMessage("Path tracer preset: " + chosen.label + (chosen == Preset.OFF ? " (Alpha's renderer)" : ""));
+            chatPresetList(mc);
+        }
+        return true;
+    }
+
+    private float tonemapSat() {
+        return fxCinematic ? 0.86f : (realism > 0.6f ? 0.90f : 0.96f);
     }
     /**
      * How far rays look, in blocks; 0 = Auto (Beta's render distance: Far 256, Normal 128, Short 64,
@@ -647,6 +717,7 @@ public final class PathTracer {
         uni2i(tonemapProgram, "uResolution", outW, outH);
         uni1f(tonemapProgram, "uBrightness", brightness);
         uni1i(tonemapProgram, "uCinematic", doBloom ? 1 : 0);
+        uni1f(tonemapProgram, "uSat", tonemapSat());
         bindTexture(1, GL11.GL_TEXTURE_2D, t);
         bindSkyFog();
         if (doBloom) bindTexture(3, GL11.GL_TEXTURE_2D, bloomA);
@@ -971,7 +1042,7 @@ public final class PathTracer {
             uni1f(pathProgram, "uSkyFill", look(1.8f, 1.0f, 1.0f));        // daylight in shadows: Beta barely has shadows
             cloudUniforms(mc, tickDelta, pathProgram);
             uni1f(pathProgram, "uLowSunK", look(0.2f, 0.45f, 1.0f));       // sunset ground: stays lit .. real angle
-            uni1f(pathProgram, "uSkySat", look(0.4f, 0.6f, 1.0f));         // sky light: soft .. Beta's full blue
+            uni1f(pathProgram, "uSkySat", look(0.35f, 0.55f, 0.78f));        // sky light: soft .. balanced blue
             uni1f(pathProgram, "uRain", Dim.rain(mc.world, tickDelta));
             effectUniforms(mc, tickDelta, pathProgram);
             float[] sunrise = Dim.sunrise(mc.world.getTimeOfDay(tickDelta));
@@ -1033,6 +1104,7 @@ public final class PathTracer {
             uni2i(tonemapProgram, "uResolution", width, height);
             uni1f(tonemapProgram, "uBrightness", brightness);
             uni1i(tonemapProgram, "uCinematic", doBloom ? 1 : 0);
+            uni1f(tonemapProgram, "uSat", tonemapSat());
             bindTexture(1, GL11.GL_TEXTURE_2D, hdr);
             GL42.glBindImageTexture(0, image, 0, false, 0, GL15.GL_WRITE_ONLY, GL11.GL_RGBA8);
             bindSkyFog();

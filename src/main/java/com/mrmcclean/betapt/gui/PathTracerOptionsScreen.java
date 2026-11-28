@@ -111,7 +111,7 @@ public class PathTracerOptionsScreen extends Screen {
 
     static String lookName(float v) {
         int p = Math.round(v * 100);
-        if (p == 0) return "Beta";
+        if (p == 0) return "Alpha";
         if (p == 100) return "Realistic";
         return p + "% realistic";
     }
@@ -175,6 +175,8 @@ public class PathTracerOptionsScreen extends Screen {
                 PathTracer.Preset p = pt.preset();
                 PathTracer.Preset[] all = PathTracer.Preset.values();
                 pt.apply(p == null ? PathTracer.Preset.FAITHFUL : all[(p.ordinal() + 1) % all.length]);
+                PtSettings.save();
+                pt.chatPresetList(this.minecraft);
                 this.init(); // the sliders move to the preset's values
             }
             case 9 -> { int was = pt.upscaler; pt.upscaler = was == 0 ? 3 : was == 3 ? 1 : was == 1 ? 2 : 0; if (was == 3 || pt.upscaler == 3) com.mrmcclean.betapt.render.VkBridge.reopen(); b.message = upscalerText(); } // FSR -> DLSS -> Basic -> OFF

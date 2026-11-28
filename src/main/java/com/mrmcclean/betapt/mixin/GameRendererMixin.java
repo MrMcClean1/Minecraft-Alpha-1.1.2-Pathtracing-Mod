@@ -156,6 +156,7 @@ public class GameRendererMixin {
     )
     private void betapt$afterWorld(float tickDelta, CallbackInfo ci) {
         com.mrmcclean.betapt.config.PtSettings.onDimension(0, "Overworld", false); // Alpha 1.1.2_01 has only the overworld
+        PathTracer.INSTANCE.announcePresets(this.minecraft);
         // F7 switches between the path tracer and vanilla rendering.
         boolean keysAllowed = this.minecraft.screen == null && !AutoTest.running() && !com.mrmcclean.betapt.test.ModTest.running();
         boolean down = keysAllowed && Keyboard.isKeyDown(com.mrmcclean.betapt.config.BetaPTKeys.TOGGLE.keyCode);
@@ -184,7 +185,7 @@ public class GameRendererMixin {
         }
         betapt$lookHeld = f10;
 
-        // F4 steps through the presets (Off -> Beta -> Faithful -> Realistic -> Off), saved, named on screen
+        // F4 steps through the presets (Off -> Alpha -> Faithful -> Realistic -> Cinematic -> Off), saved, listed in chat
         boolean f4 = keysAllowed && Keyboard.isKeyDown(com.mrmcclean.betapt.config.BetaPTKeys.PRESET.keyCode);
         if (f4 && !betapt$presetHeld) {
             PathTracer.Preset p = PathTracer.INSTANCE.preset();
@@ -192,8 +193,11 @@ public class GameRendererMixin {
             PathTracer.Preset next = p == null ? PathTracer.Preset.FAITHFUL : all[(p.ordinal() + 1) % all.length];
             PathTracer.INSTANCE.apply(next);
             com.mrmcclean.betapt.config.PtSettings.save();
-            if (this.minecraft.gui != null) this.minecraft.gui.addChatMessage("Path tracer preset: " + next.label
-                    + (next == PathTracer.Preset.OFF ? " (Alpha's renderer)" : ""));
+            if (this.minecraft.gui != null) {
+                this.minecraft.gui.addChatMessage("Path tracer preset: " + next.label
+                        + (next == PathTracer.Preset.OFF ? " (Alpha's renderer)" : ""));
+                PathTracer.INSTANCE.chatPresetList(this.minecraft);
+            }
         }
         betapt$presetHeld = f4;
 

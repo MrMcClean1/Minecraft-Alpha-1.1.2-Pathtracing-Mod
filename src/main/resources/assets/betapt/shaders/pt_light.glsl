@@ -652,11 +652,11 @@ void main() {
 
         vec3 indirect = bounceLight(p, n);
 
-        // Foliage subsurface translucency (sunlit backlit leaves & grass glow warm green)
+        // Subtle warm backlit foliage translucency (neutral tint so Alpha's vivid leaves never look neon)
         if (fxOn(FX_CINEMATIC) && (h.plant || h.id == 18u || h.id == 161u) && uSunDir.y > 0.02) {
             float skyOpen = smoothstep(0.02, 0.32, dot(indirect, vec3(0.3, 0.6, 0.1)));
-            float back = pow(max(dot(d, uSunDir), 0.0), 3.0) * 0.42 + max(0.0, -dot(n, uSunDir)) * 0.14;
-            direct += sunLight() * vec3(0.88, 1.08, 0.48) * back * skyOpen * (1.0 - uCloudShadow * cloudCover(p, uSunDir));
+            float back = pow(max(dot(d, uSunDir), 0.0), 3.0) * 0.16 + max(0.0, -dot(n, uSunDir)) * 0.06;
+            direct += sunLight() * vec3(0.96, 0.96, 0.88) * back * skyOpen * (1.0 - uCloudShadow * cloudCover(p, uSunDir));
         }
 
         // Beta-faithful floor: a little light everywhere so caves and nights stay playable
