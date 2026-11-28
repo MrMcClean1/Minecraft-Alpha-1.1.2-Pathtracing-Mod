@@ -11,12 +11,15 @@ layout(binding = 2) uniform sampler2D uSkyFog;
 layout(binding = 3) uniform sampler2D uBloom;
 uniform ivec2 uResolution;
 uniform float uBrightness; // the in-game Brightness slider, on top of auto exposure
-uniform int uCinematic;    // 1: ACES filmic grading + HDR bloom
+uniform int uCinematic;    // 1: filmic grading + HDR bloom
+uniform float uSat;        // saturation multiplier (1.0 = neutral, <1.0 tames Alpha's vivid textures)
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 // Extended Reinhard on luminance: linear in the darks, rolls off toward white at W.
 vec3 tonemap(vec3 c) {
     const float W = 6.0;
-    float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float L = dot(c, LUMA);
     if (L <= 0.0) return vec3(0.0);
     float Lout = L * (1.0 + L / (W * W)) / (1.0 + L);
     vec3 outc = c * (Lout / L);
@@ -26,12 +29,13 @@ vec3 tonemap(vec3 c) {
     return clamp(outc, 0.0, 1.0);
 }
 
-vec3 acesFilmic(vec3 x) {
-    x *= 0.90;
-    vec3 y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
-    y = clamp(y, 0.0, 1.0);
-    float l = dot(y, vec3(0.2126, 0.7152, 0.0722));
-    return clamp(mix(vec3(l), y, 1.08), 0.0, 1.0);
+vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+vec3 applySat(vec3 c, float sat) {
+    float l = dot(c, LUMA);
+    return clamp(mix(vec3(l), c, sat), 0.0, 1.0);
 }
 
 void main() {
@@ -40,21 +44,25 @@ void main() {
     vec2 uv = (vec2(px) + 0.5) / vec2(uResolution);
     vec3 c = max(texelFetch(uHdr, px, 0).rgb, vec3(0.0)) * exposure * uBrightness;
     vec4 sf = textureLod(uSkyFog, uv, 0.0);
+    float sat = uSat > 0.0 ? uSat : 1.0;
     if (uCinematic != 0) {
         if (sf.a > 0.0) {
             float skyScale = mix(1.0, clamp(exposure, 0.45, 2.2), 0.35) * uBrightness;
             c = mix(c, max(sf.rgb, vec3(0.0)) * skyScale, sf.a);
         }
-        c += max(textureLod(uBloom, uv, 0.0).rgb, vec3(0.0)) * 0.24;
-        c = acesFilmic(c);
+        c += max(textureLod(uBloom, uv, 0.0).rgb, vec3(0.0)) * 0.16;
+        // Blend luminance-preserving extended Reinhard with filmic ACES and tame saturation for Alpha's vivid textures
+        c = mix(tonemap(c * 1.05), aces(c * 0.88), 0.45);
+        c = applySat(c, sat);
         vec2 q = uv * 2.0 - 1.0;
-        c *= 1.0 - 0.09 * dot(q, q);
+        c *= 1.0 - 0.07 * dot(q, q);
         c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
         imageStore(outImage, px, vec4(c, 1.0));
         return;
     }
-    c = pow(tonemap(c), vec3(1.0 / 2.2));
-    // Sky and fog at Beta's own colours, blended on screen like Beta's GL fog.
+    vec3 mapped = applySat(tonemap(c), sat);
+    c = pow(mapped, vec3(1.0 / 2.2));
+    // Sky and fog at Alpha's own colours, blended on screen like Alpha's GL fog.
     if (sf.a > 0.0) {
         vec3 s = sf.rgb;
         float m = max(max(s.r, s.g), s.b);
