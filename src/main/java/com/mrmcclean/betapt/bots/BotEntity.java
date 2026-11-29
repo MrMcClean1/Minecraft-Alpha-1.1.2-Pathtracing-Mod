@@ -58,6 +58,8 @@ public class BotEntity extends MobEntity {
     @Override public String getTexture() { return "/char.png"; }
     @Override protected String getHurtSound() { return "random.hurt"; }
     @Override protected String getDeathSound() { return "random.hurt"; }
+    // sounds=false in classicbots.properties: a silent bot (no hurt sounds; Names.footsteps stops its steps)
+    protected float getSoundVolume() { return BotConfig.sounds ? 1.0F : 0.0F; } // Alpha's own (no @Override: Classic and Indev have none)
     @Override protected String getAmbientSound() { return null; }
 
     // ------------------------------------------------------------------ ticking
@@ -152,6 +154,7 @@ public class BotEntity extends MobEntity {
     @Override
     public void tick() {
         if (DEBUG && ticks % 40 == 0) Bots.log("tick " + botName() + " interp " + interpolateOnly + " health " + health + " dead " + dead + " remote " + world.isMultiplayer);
+        Names.footsteps(this); // sounds in classicbots.properties
         super.tick();
         if (swingTicks > 0) { swingTicks--; this.attackAnimationProgress = (8 - swingTicks) / 8.0F; } else this.attackAnimationProgress = 0;
     }
@@ -360,7 +363,7 @@ public class BotEntity extends MobEntity {
                 if (block != 0) {
                     forwardSpeed = 0;
                     face(q[0] + 0.5, q[1] - 0.5, q[2] + 0.5);
-                    world.setBlock(q[0], q[1] - 1, q[2], block);
+                    world.setBlock(q[0], q[1] - 1, q[2], block); Names.placed(world, q[0], q[1] - 1, q[2], block);
                     take(block, 1);
                     swing();
                     stuckTicks = 0; noMoveTicks = 0;

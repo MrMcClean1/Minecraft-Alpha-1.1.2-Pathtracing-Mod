@@ -511,7 +511,7 @@ public class Brain {
             if (b.count(54) > 0) {
                 int[] spot = freeSpotNear(b.homeX, b.homeY, b.homeZ);
                 if (spot != null) {
-                    Names.world(b).setBlock(spot[0], spot[1], spot[2], 54);
+                    Names.world(b).setBlock(spot[0], spot[1], spot[2], 54); Names.placed(Names.world(b), spot[0], spot[1], spot[2], 54);
                     if (Names.world(b).getBlock(spot[0], spot[1], spot[2]) == 54) { b.take(54, 1); say("Base set. I put a chest here for our things."); return; } // only said once it is really there
                 }
             }
@@ -874,6 +874,7 @@ public class Brain {
         float hard = Names.hardness(blk);
         digProgress += hard == 0 ? 1 : ok ? speed / hard / 30F : 1F / hard / 100F;
         if (b.ticks % 5 == 0) b.swing();
+        if (b.ticks % 4 == 0) Names.digging(Names.world(b), x, y, z, id); // the tap a player's digging makes
         if (digProgress < 1) return false;
         digProgress = 0;
         int meta = Names.world(b).getBlockMetadata(x, y, z);
@@ -1085,7 +1086,7 @@ public class Brain {
         if (block == 0 || Names.world(b).getBlock(x, y + 2, z) != 0) return false;
         if (at != 0 && (Nav.water(at) || Bots.block(at) == null || Bots.block(at).material.blocksMovement())) return false; // nothing to put a block in: no hop (it bounced up and down)
         b.setPosition(b.x, b.y + 1.1, b.z);
-        Names.world(b).setBlock(x, y, z, block); b.take(block, 1);
+        Names.world(b).setBlock(x, y, z, block); Names.placed(Names.world(b), x, y, z, block); b.take(block, 1);
         return true;
     }
 
@@ -1199,7 +1200,7 @@ public class Brain {
         if (b.count(54) <= 0) return false;
         int[] spot = freeSpotNear(b.homeX, b.homeY, b.homeZ);
         if (spot == null) return false;
-        Names.world(b).setBlock(spot[0], spot[1], spot[2], 54);
+        Names.world(b).setBlock(spot[0], spot[1], spot[2], 54); Names.placed(Names.world(b), spot[0], spot[1], spot[2], 54);
         if (Names.world(b).getBlock(spot[0], spot[1], spot[2]) == 54) { b.take(54, 1); return true; }
         return false;
     }
@@ -1225,7 +1226,7 @@ public class Brain {
         if (id <= 4 || id == 12 || id == 13 || id == 17 || id == 18 || natural(id)) return false;
         int[] spot = freeSpotNear(b.homeX, b.homeY, b.homeZ);
         if (spot == null) return false;
-        Names.world(b).setBlock(spot[0], spot[1], spot[2], id);
+        Names.world(b).setBlock(spot[0], spot[1], spot[2], id); Names.placed(Names.world(b), spot[0], spot[1], spot[2], id);
         if (Names.world(b).getBlock(spot[0], spot[1], spot[2]) == id) { b.take(id, 1); return true; }
         return false;
     }
@@ -1344,7 +1345,7 @@ public class Brain {
         if (b.count(50) == 0 && b.count(263) >= 1 && b.count(280) >= 1) craft(50, 4, new int[]{263, 1, 280, 1});
         if (b.count(50) <= 0) return;
         if (Names.world(b).getBlock(x, y, z) == 0 && solid(x, y - 1, z)) {
-            Names.world(b).setBlockWithMetadata(x, y, z, 50, 5);
+            Names.world(b).setBlockWithMetadata(x, y, z, 50, 5); Names.placed(Names.world(b), x, y, z, 50);
             b.take(50, 1);
         }
     }
@@ -1370,7 +1371,7 @@ public class Brain {
         if (mat == 0) return;
         int x = MathHelper.floor(b.x), y = MathHelper.floor(b.shape.minY), z = MathHelper.floor(b.z);
         if (Nav.water(Names.world(b).getBlock(x, y, z)) && Names.world(b).getBlock(x, y + 1, z) == 0) {
-            Names.world(b).setBlock(x, y, z, mat);
+            Names.world(b).setBlock(x, y, z, mat); Names.placed(Names.world(b), x, y, z, mat);
             b.take(mat, 1);
             b.setPosition(x + 0.5, y + 1.1, z + 0.5);
         }
@@ -1405,7 +1406,7 @@ public class Brain {
             if (y < 2 || y > 124) continue;
             int id = Names.world(b).getBlock(x, y, z);
             if (id == 2 || id == 3 || id == 12) {
-                Names.world(b).setBlock(x, y, z, 4);
+                Names.world(b).setBlock(x, y, z, 4); Names.placed(Names.world(b), x, y, z, 4);
                 b.take(4, 1);
             }
         }
@@ -1424,7 +1425,7 @@ public class Brain {
             if (y <= 2 || Math.abs(y - b.homeY) > 6) continue;
             if (findNear(new int[]{50}, x, y, z, 5, false) != null) continue;
             if (Names.world(b).getBlock(x, y, z) == 0 && Town.solidGround(Names.world(b), x, y - 1, z) && !liquidNext(x, y, z)) {
-                Names.world(b).setBlockWithMetadata(x, y, z, 50, 5);
+                Names.world(b).setBlockWithMetadata(x, y, z, 50, 5); Names.placed(Names.world(b), x, y, z, 50);
                 b.take(50, 1);
                 placed++;
             }
@@ -1435,7 +1436,7 @@ public class Brain {
         if (Bots.block(63) == null) return;
         int gy = Town.groundYNear(Names.world(b), x, y, z);
         if (Names.world(b).getBlock(x, gy, z) != 0 || !Town.solidGround(Names.world(b), x, gy - 1, z)) return;
-        Names.world(b).setBlockWithMetadata(x, gy, z, 63, 0);
+        Names.world(b).setBlockWithMetadata(x, gy, z, 63, 0); Names.placed(Names.world(b), x, gy, z, 63);
         BlockEntity be = Names.world(b).getBlockEntity(x, gy, z);
         if (be != null) {
             try {
@@ -1650,7 +1651,7 @@ public class Brain {
         int[] f = findNear(new int[]{61, 62}, MathHelper.floor(b.x), MathHelper.floor(b.y), MathHelper.floor(b.z), 16, false);
         if (f == null && b.count(4) >= 8) {
             int[] spot = freeSpotNear(MathHelper.floor(b.x), MathHelper.floor(b.shape.minY), MathHelper.floor(b.z));
-            if (spot != null) { b.take(4, 8); Names.world(b).setBlock(spot[0], spot[1], spot[2], 61); f = spot; say("Built a furnace."); }
+            if (spot != null) { b.take(4, 8); Names.world(b).setBlock(spot[0], spot[1], spot[2], 61); Names.placed(Names.world(b), spot[0], spot[1], spot[2], 61); f = spot; say("Built a furnace."); }
         }
         if (f == null) return false;
         int fuel = b.count(263) * 8 + b.count(5) * 3 / 2 + b.count(17) * 3 / 2;
@@ -1868,7 +1869,7 @@ public class Brain {
             if (broke && !replaceable(Names.world(b).getBlock(w[0], w[1], w[2]))) planIndex++; // it won't come out: build around it
             return;
         }
-        Names.world(b).setBlock(w[0], w[1], w[2], id);
+        Names.world(b).setBlock(w[0], w[1], w[2], id); Names.placed(Names.world(b), w[0], w[1], w[2], id);
         b.take(id, 1);
         b.swing();
         planIndex++; planShort = 0;
@@ -1889,7 +1890,7 @@ public class Brain {
             if (b.count(324) == 0 && b.count(5) >= 6) craft(324, 1, new int[]{5, 6});
             if (b.count(324) > 0 && Names.world(b).getBlock(dp[0], dp[1], dp[2]) == 0 && Names.world(b).getBlock(dp[0], dp[1] + 1, dp[2]) == 0) {
                 int m = new int[]{1, 0, 3, 2}[f & 3]; // the panel along the wall
-                Names.world(b).setBlockWithMetadata(dp[0], dp[1], dp[2], 64, m); Names.world(b).setBlockWithMetadata(dp[0], dp[1] + 1, dp[2], 64, m | 8);
+                Names.world(b).setBlockWithMetadata(dp[0], dp[1], dp[2], 64, m); Names.placed(Names.world(b), dp[0], dp[1], dp[2], 64); Names.world(b).setBlockWithMetadata(dp[0], dp[1] + 1, dp[2], 64, m | 8);
                 b.take(324, 1); did.add("a door");
             }
         }
@@ -1897,14 +1898,14 @@ public class Brain {
             craftTools(false); // torches, if it has coal
             int[] torch = Blueprint.place(new int[]{1, 0, 1, 0}, ox, oy, oz, f), chest = Blueprint.place(new int[]{1, 0, d - 2, 0}, ox, oy, oz, f),
                     furnace = Blueprint.place(new int[]{w - 2, 0, d - 2, 0}, ox, oy, oz, f);
-            if (BotConfig.houseTorches && b.count(50) > 0 && free(torch)) { Names.world(b).setBlockWithMetadata(torch[0], torch[1], torch[2], 50, 5); b.take(50, 1); did.add("a torch"); }
+            if (BotConfig.houseTorches && b.count(50) > 0 && free(torch)) { Names.world(b).setBlockWithMetadata(torch[0], torch[1], torch[2], 50, 5); Names.placed(Names.world(b), torch[0], torch[1], torch[2], 50); b.take(50, 1); did.add("a torch"); }
             if (BotConfig.houseChest && homeChest() == null) {
                 if (b.count(54) == 0 && b.count(5) >= 8) craft(54, 1, new int[]{5, 8});
-                if (b.count(54) > 0 && free(chest)) { Names.world(b).setBlockWithMetadata(chest[0], chest[1], chest[2], 54, 0); b.take(54, 1); did.add("a chest"); }
+                if (b.count(54) > 0 && free(chest)) { Names.world(b).setBlockWithMetadata(chest[0], chest[1], chest[2], 54, 0); Names.placed(Names.world(b), chest[0], chest[1], chest[2], 54); b.take(54, 1); did.add("a chest"); }
             }
             if (BotConfig.houseFurnace) {
                 if (b.count(61) == 0 && b.count(4) >= 8) craft(61, 1, new int[]{4, 8});
-                if (b.count(61) > 0 && free(furnace)) { Names.world(b).setBlockWithMetadata(furnace[0], furnace[1], furnace[2], 61, 0); b.take(61, 1); did.add("a furnace"); }
+                if (b.count(61) > 0 && free(furnace)) { Names.world(b).setBlockWithMetadata(furnace[0], furnace[1], furnace[2], 61, 0); Names.placed(Names.world(b), furnace[0], furnace[1], furnace[2], 61); b.take(61, 1); did.add("a furnace"); }
             }
         }
         return did.isEmpty() ? "" : " Put in " + String.join(", ", did) + ".";
@@ -2037,8 +2038,8 @@ public class Brain {
         b.swing();
         switch (w[3]) {
             case 1: Names.world(b).setBlock(w[0], w[1] + 1, w[2], 0); if (rnd.nextInt(8) == 0) b.add(new ItemStack(295, 1, 0)); break;
-            case 2: Names.world(b).setBlock(w[0], w[1], w[2], 60); if (rnd.nextInt(6) == 0) b.add(new ItemStack(295, 1, 0)); break; // tilled grass turns up seeds now and then
-            case 3: Names.world(b).setBlock(w[0], w[1] + 1, w[2], 59); b.take(295, 1); planted++; break;
+            case 2: Names.world(b).setBlock(w[0], w[1], w[2], 60); Names.placed(Names.world(b), w[0], w[1], w[2], 60); if (rnd.nextInt(6) == 0) b.add(new ItemStack(295, 1, 0)); break; // tilled grass turns up seeds now and then
+            case 3: Names.world(b).setBlock(w[0], w[1] + 1, w[2], 59); Names.placed(Names.world(b), w[0], w[1] + 1, w[2], 59); b.take(295, 1); planted++; break;
             case 4:
                 Names.world(b).setBlock(w[0], w[1] + 1, w[2], 0);
                 b.add(new ItemStack(296, 1, 0)); b.add(new ItemStack(295, 1 + rnd.nextInt(3), 0)); harvested++;
