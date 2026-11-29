@@ -22,9 +22,9 @@ public final class BotConfig {
     public static boolean allowGrief = false;
     /** Show bots on the minimap (Rei's Minimap waypoints, where the pack has it). */
     public static boolean showOnMap = true;
-    /** Holding Tab in single player shows the bots (name, health, what each is doing): Options > Bots.... */
+    /** Holding Tab in single player shows the bots (name, health, what each is doing): Options > Video Settings > Bots.... */
     public static boolean tabList = true;
-    /** What a bot puts into a hut or house it has just built (Options > Bots...). */
+    /** What a bot puts into a hut or house it has just built (Options > Video Settings > Bots...). */
     public static boolean houseDoor = true, houseTorches = true, houseBed = true, houseChest = true, houseFurnace = true;
     public static int maxBotsPerPlayer = 4;
     /** Bots that join you by themselves when you enter a world with none of yours yet (as Tekkit's autoSpawn; 0: none). */
@@ -41,6 +41,8 @@ public final class BotConfig {
     /** Bot towns: off by default so each bot acts as an independent player (/bot town on or /bot town start to form a town). */
     public static boolean towns = false;
     public static int townDaysPerHouse = 1;
+    /** Optional PvP mode (off by default): "off", "bots" (bot vs bot), or "all" (bot vs bot vs player). /bot pvp. */
+    public static String pvpMode = "off";
     /** Bots fell whole verified trees when Timber is enabled (off via /bot timber off, Bots menu, or classicbots.properties). */
     public static boolean timber = true;
     /** Optional: "why isn't my furnace working?" answered by the bot (/bot doctor on). */
@@ -81,6 +83,8 @@ public final class BotConfig {
         if (!botChat.equals("all") && !botChat.equals("replies") && !botChat.equals("off")) botChat = "replies";
         towns = b(p, "towns", towns);
         townDaysPerHouse = i(p, "townDaysPerHouse", townDaysPerHouse);
+        pvpMode = p.getProperty("pvp", pvpMode).trim().toLowerCase(java.util.Locale.ROOT);
+        if (!pvpMode.equals("off") && !pvpMode.equals("bots") && !pvpMode.equals("all")) pvpMode = "off";
         timber = b(p, "timber", timber);
         machineDoctor = b(p, "machineDoctor", machineDoctor);
         voiceChat = b(p, "voiceChat", voiceChat);
@@ -115,6 +119,7 @@ public final class BotConfig {
         p.setProperty("botChat", botChat);
         p.setProperty("towns", "" + towns);
         p.setProperty("townDaysPerHouse", "" + townDaysPerHouse);
+        p.setProperty("pvp", pvpMode);
         p.setProperty("timber", "" + timber);
         p.setProperty("machineDoctor", "" + machineDoctor);
         p.setProperty("voiceChat", "" + voiceChat);

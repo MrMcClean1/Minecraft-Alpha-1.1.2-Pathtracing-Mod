@@ -48,7 +48,50 @@ public class Brain {
     /** Infinite progression (Guide.routine): the next routine, and houses it has added by home. */
     int routineStep, routineHouses;
     int homeSpreadTries, pendingPlaceId;
+    Personality personality;
+    boolean hasShelter;
+    int shelterX, shelterY, shelterZ;
+    int mineTorchSteps, tradeCooldown, baseLightCooldown, bridgeCooldown;
+    final Deque<String> diary = new ArrayDeque<>();
+    final Map<String, Integer> failCounts = new HashMap<>();
     final Set<Integer> routineMade = new HashSet<>();
+
+    Personality personality() {
+        if (personality == null) personality = Personality.forName(b.botName());
+        return personality;
+    }
+
+    void remember(String note) {
+        if (note == null || note.isEmpty()) return;
+        if (!diary.isEmpty() && note.equals(diary.peekLast())) return;
+        diary.addLast(note);
+        while (diary.size() > 12) diary.removeFirst();
+    }
+
+    void noteFailure(String key, String why) {
+        failCounts.merge(key, 1, Integer::sum);
+        remember("Failed: " + why);
+    }
+
+    String diaryLine() {
+        if (diary.isEmpty()) return "Nothing recorded in my diary yet (I'm a " + personality().archetype.label + ").";
+        List<String> recent = new ArrayList<>(diary);
+        int from = Math.max(0, recent.size() - 4);
+        return "Recent diary (" + personality().archetype.label + "): " + String.join("; ", recent.subList(from, recent.size())) + ".";
+    }
+
+    String stateForPlanner() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Health: ").append(b.health).append("/20, Time: ").append(Town.night(Names.world(b)) ? "night" : "day");
+        sb.append(", Base: ").append(b.hasHome ? (b.homeX + "," + b.homeZ + " (" + routineHouses + " buildings, farm=" + hasFarm + ", chest=" + (homeChest() != null) + ")") : "none");
+        sb.append(", PvP: ").append(BotConfig.pvpMode);
+        sb.append("\nInventory: ").append(inventoryLine());
+        if (!diary.isEmpty()) {
+            List<String> d = new ArrayList<>(diary);
+            sb.append("\nRecent diary: ").append(String.join(" | ", d.subList(Math.max(0, d.size() - 4), d.size())));
+        }
+        return sb.toString();
+    }
     /** Until when what it says counts as a reply (you spoke to it): botChat=replies lets only those through. Lines said in chat. */
     int replyUntil, spoken;
     /** Working on something you asked for: what it says about it (done, can't find any) counts as a reply too. */
@@ -79,14 +122,20 @@ public class Brain {
         if (ordered && job == Job.NONE && b.ticks > replyUntil) ordered = false; // the order is done: quiet again
         if (attackCooldown > 0) attackCooldown--;
         if (eatCooldown > 0) eatCooldown--;
+        if (tradeCooldown > 0) tradeCooldown--;
+        if (baseLightCooldown > 0) baseLightCooldown--;
+        if (bridgeCooldown > 0) bridgeCooldown--;
         b.pickUp();
         doors();
         Guide.watch(this); // the owner's progress: says so when a step is done (progression guide, on by default)
         if (survive()) return; // first, before fighting or work (AltoClef's survival chain outranks every task)
         PlayerEntity owner = Bots.player(Names.world(b), b.owner);
         if (fight(owner)) return;
-        if (b.health < 14 && eatCooldown == 0) eat();
-        if (job != Job.NONE) { jobTicks++; runJob(owner); return; }
+        if (b.health < 16 && eatCooldown == 0) eat();
+        if (job != Job.NONE) {
+            if ((job == Job.EXPLORE || job == Job.GO_HOME) && b.inWaterNow() && bridgeCooldown == 0) tryRiverBridge();
+            jobTicks++; runJob(owner); return;
+        }
         if (Town.tick(this)) return; // town work (optional feature, off unless towns=true)
         if (--choreTimer <= 0) { choreTimer = 1200; if (startChore()) return; }
         if (hasFarm && --farmTimer <= 0) {
@@ -95,6 +144,11 @@ public class Brain {
         }
         if (mode == Mode.AUTO && (town == null || !BotConfig.towns)) {
             bakeBread();
+            if (b.ticks % 120 == 0) craftArmour();
+            if (b.hasHome && b.ticks % 200 == 0) {
+                String svc = MachineRunner.serviceAtHome(this);
+                if (svc != null) remember(svc);
+            }
             if (b.hasHome && b.ticks % 80 == 0) {
                 if (freeSlots() <= 4 && homeChest() != null) { startJob(Job.DEPOSIT); return; }
                 if (b.health < 16 && !hasFood() && Guide.exists(319)) {
@@ -132,6 +186,15 @@ public class Brain {
 
     private void goHomeQuietly() {
         if (!b.hasHome) { b.stopMoving(); return; }
+        if (Town.night(Names.world(b)) && hasShelter) {
+            if (b.distanceTo(shelterX + 0.5, shelterY, shelterZ + 0.5) > 2.2) {
+                b.walkTo(shelterX + 0.5, shelterY, shelterZ + 0.5, 1.5);
+            } else {
+                b.stopMoving();
+                closeNearbyDoor();
+            }
+            return;
+        }
         if (b.inWaterNow() || b.distanceTo(b.homeX + 0.5, b.homeY, b.homeZ + 0.5) > 6) {
             b.walkTo(b.homeX + 0.5, b.homeY, b.homeZ + 0.5, b.inWaterNow() ? 1.5 : 4);
         } else if (++idle % 200 == 0) {
@@ -188,30 +251,52 @@ public class Brain {
 
     private boolean fight(PlayerEntity owner) {
         if (enemy != null && (enemy.removed || enemy.health <= 0 || b.distanceTo(enemy) > 24 || ++enemyTicks > 600)) enemy = null;
+        if (enemy != null && enemy instanceof PlayerEntity && (!"all".equals(BotConfig.pvpMode) || BotConfig.invulnerable)) enemy = null;
+        if (enemy != null && enemy instanceof BotEntity && "off".equals(BotConfig.pvpMode)) enemy = null;
         if (enemy == null && b.ticks % 10 == 0) {
-            double r = mode == Mode.GUARD ? 14 : 7;
+            boolean pvpBots = "bots".equals(BotConfig.pvpMode) || "all".equals(BotConfig.pvpMode);
+            boolean pvpPlayers = "all".equals(BotConfig.pvpMode) && !BotConfig.invulnerable;
+            double r = mode == Mode.GUARD ? 14 : (pvpBots ? 16 : 7);
             double best = r * r;
-            for (Object o : Names.world(b).getEntitiesOfType(MobEntity.class, b.shape.grown(r, 4, r))) {
+            for (Object o : Names.world(b).getEntitiesOfType(MobEntity.class, b.shape.grown(r, 5, r))) {
                 MobEntity e = (MobEntity) o;
-                if (!(e instanceof Monster) || e.removed || e.health <= 0) continue;
+                if (e == b || e.removed || e.health <= 0) continue;
+                boolean hostile = (e instanceof Monster)
+                        || (pvpBots && e instanceof BotEntity)
+                        || (pvpPlayers && e instanceof PlayerEntity);
+                if (!hostile) continue;
                 double d = b.squaredDistanceTo(e);
-                // one it can see; on guard, any in its area (behind a block, down a dip: a guard goes and looks); and any right beside it
                 if (d < best && (b.see(e) || mode == Mode.GUARD || d < 4 * 4)) { best = d; enemy = e; enemyTicks = 0; }
             }
-            // anything going for the owner
-            if (enemy == null && owner != null && b.distanceTo(owner) < 16)
+            // anything going for the owner (when not in FFA PvP against the player)
+            if (enemy == null && owner != null && !pvpPlayers && b.distanceTo(owner) < 16)
                 for (Object o : Names.world(b).getEntitiesOfType(MobEntity.class, owner.shape.grown(6, 3, 6)))
                     if (o instanceof Monster && !((MobEntity) o).removed) { enemy = (MobEntity) o; enemyTicks = 0; break; }
         }
         if (enemy == null) return false;
-        if (b.health <= 4 && !hasFood()) { // run home or to the owner
+        if (b.health <= 5 && !hasFood()) {
             double ax = b.x - (enemy.x - b.x), az = b.z - (enemy.z - b.z);
             b.walkTo(ax, b.y, az, 1);
             return true;
         }
         equipWeapon();
         double d = b.distanceTo(enemy);
-        if (d > 2.3) {
+        boolean isCreeper = enemy instanceof net.minecraft.entity.mob.monster.CreeperEntity;
+        boolean isSkeleton = enemy instanceof net.minecraft.entity.mob.monster.SkeletonEntity;
+        if (isCreeper && d < 3.6 && attackCooldown > 4) {
+            double dx = b.x - enemy.x, dz = b.z - enemy.z;
+            double len = Math.max(0.1, Math.hypot(dx, dz));
+            b.walkTo(b.x + dx / len * 4.5, b.y, b.z + dz / len * 4.5, 0.8);
+            b.face(enemy.x, enemy.y + Names.eye(enemy), enemy.z);
+            return true;
+        }
+        if (isSkeleton && d > 2.8 && d < 12.0) {
+            double dx = enemy.x - b.x, dz = enemy.z - b.z;
+            double len = Math.max(0.1, Math.hypot(dx, dz));
+            double side = ((b.ticks / 20) % 2 == 0) ? 1.0 : -1.0;
+            double gx = enemy.x + (-dz / len) * side * 2.2, gz = enemy.z + (dx / len) * side * 2.2;
+            b.walkTo(gx, enemy.y, gz, 1.4);
+        } else if (d > 2.3) {
             if (b.walkTo(enemy.x, enemy.y, enemy.z, 1.8)) b.walkTo(enemy.x, enemy.y, enemy.z, 0.5);
         } else b.stopMoving();
         b.face(enemy.x, enemy.y + Names.eye(enemy), enemy.z);
@@ -226,11 +311,26 @@ public class Brain {
     }
 
     void attackedBy(MobEntity e) {
-        if (e instanceof PlayerEntity) { if (!((PlayerEntity) e).name.equals(b.owner)) say("Hey! Cut it out."); return; }
-        if (!(e instanceof BotEntity)) { enemy = e; enemyTicks = 0; }
+        if (e instanceof PlayerEntity) {
+            if ("all".equals(BotConfig.pvpMode) && !BotConfig.invulnerable) {
+                enemy = e; enemyTicks = 0;
+                remember("Fought " + ((PlayerEntity) e).name + " in PvP");
+                return;
+            }
+            if (!((PlayerEntity) e).name.equals(b.owner)) say("Hey! Cut it out.");
+            return;
+        }
+        if (e instanceof BotEntity) {
+            if (!"off".equals(BotConfig.pvpMode)) {
+                enemy = e; enemyTicks = 0;
+                remember("Fought " + ((BotEntity) e).botName() + " in PvP");
+            }
+            return;
+        }
+        enemy = e; enemyTicks = 0;
     }
 
-    boolean ownerCanHurt() { return false; }
+    boolean ownerCanHurt() { return "all".equals(BotConfig.pvpMode); }
 
     boolean thrownByOwner(ItemEntity e) {
         PlayerEntity o = Bots.player(Names.world(b), b.owner);
@@ -1130,17 +1230,21 @@ public class Brain {
         return false;
     }
 
-    /** Runs when an independent bot arrives home: puts down a starter chest, places crafted base blocks, bakes bread. */
+    /** Runs when an independent bot arrives home: puts down a starter chest, services furnaces, places crafted base blocks, bakes bread. */
     private void onArriveHome() {
         bakeBread();
+        craftArmour();
         if (homeChest() == null) placeHomeChestNow();
+        String svc = MachineRunner.serviceAtHome(this);
+        if (svc != null) remember(svc);
         if (pendingPlaceId > 0) {
-            placeAtBase(pendingPlaceId);
+            if (placeAtBase(pendingPlaceId)) remember("Placed " + Bots.name(pendingPlaceId) + " at base");
             pendingPlaceId = 0;
         }
         if (mode == Mode.AUTO && (town == null || !BotConfig.towns)) {
             if (b.count(58) > 0 && Bots.block(58) != null && findNear(new int[]{58}, b.homeX, b.homeY, b.homeZ, 8, false) == null) placeAtBase(58);
             if (b.count(61) > 0 && Bots.block(61) != null && findNear(new int[]{61}, b.homeX, b.homeY, b.homeZ, 8, false) == null) placeAtBase(61);
+            if (baseLightCooldown <= 0) { baseLightCooldown = 1200; lightBasePerimeter(); }
         }
     }
 
@@ -1209,8 +1313,237 @@ public class Brain {
         if (best == null || bestSoil < 16) return false;
         hasFarm = true; farmX = best[0]; farmY = best[1]; farmZ = best[2];
         farmCursor = 0; farmSkip.clear(); harvested = planted = 0;
+        layBasePath(b.homeX, b.homeZ, farmX, farmZ);
+        remember("Started personal farm at " + farmX + " " + farmZ);
         startJob(Job.FARM);
         return true;
+    }
+
+    /** Auto-crafts iron and diamond armour pieces when the bot has spare ingots/diamonds. */
+    void craftArmour() {
+        if (Guide.exists(307) && b.count(307) == 0 && b.count(311) == 0 && b.count(265) >= 8) {
+            if (craft(307, 1, new int[]{265, 8})) remember("Crafted iron chestplate");
+        }
+        if (Guide.exists(306) && b.count(306) == 0 && b.count(310) == 0 && b.count(265) >= 5) {
+            if (craft(306, 1, new int[]{265, 5})) remember("Crafted iron helmet");
+        }
+        if (Guide.exists(308) && b.count(308) == 0 && b.count(312) == 0 && b.count(265) >= 7) {
+            if (craft(308, 1, new int[]{265, 7})) remember("Crafted iron leggings");
+        }
+        if (Guide.exists(309) && b.count(309) == 0 && b.count(313) == 0 && b.count(265) >= 4) {
+            if (craft(309, 1, new int[]{265, 4})) remember("Crafted iron boots");
+        }
+        if (Guide.exists(311) && b.count(311) == 0 && b.count(264) >= 8) {
+            if (craft(311, 1, new int[]{264, 8})) remember("Crafted diamond chestplate");
+        }
+    }
+
+    /** Places a torch in underground branch mines when carrying coal+sticks or torches. */
+    private void placeMineTorch(int x, int y, int z) {
+        if (Bots.block(50) == null) return;
+        if (b.count(50) == 0 && b.count(263) >= 1 && b.count(280) >= 1) craft(50, 4, new int[]{263, 1, 280, 1});
+        if (b.count(50) <= 0) return;
+        if (Names.world(b).getBlock(x, y, z) == 0 && solid(x, y - 1, z)) {
+            Names.world(b).setBlockWithMetadata(x, y, z, 50, 5);
+            b.take(50, 1);
+        }
+    }
+
+    /** Closes any open wooden door within 2 blocks (used when sheltering indoors at night). */
+    private void closeNearbyDoor() {
+        int bx = MathHelper.floor(b.x), by = MathHelper.floor(b.shape.minY + 0.01), bz = MathHelper.floor(b.z);
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            int x = bx + dx, z = bz + dz;
+            if (Names.world(b).getBlock(x, by, z) != 64) continue;
+            int m = Names.world(b).getBlockMetadata(x, by, z);
+            if ((m & 4) != 0) {
+                Names.world(b).setBlockWithMetadata(x, by, z, 64, m ^ 4);
+                if (Names.world(b).getBlock(x, by + 1, z) == 64) Names.world(b).setBlockWithMetadata(x, by + 1, z, 64, Names.world(b).getBlockMetadata(x, by + 1, z) ^ 4);
+            }
+        }
+    }
+
+    /** Places a stepping stone/dirt block when crossing rivers during exploring or returning home. */
+    private void tryRiverBridge() {
+        bridgeCooldown = 14;
+        int mat = b.count(4) > 2 ? 4 : b.count(3) > 2 ? 3 : 0;
+        if (mat == 0) return;
+        int x = MathHelper.floor(b.x), y = MathHelper.floor(b.shape.minY), z = MathHelper.floor(b.z);
+        if (Nav.water(Names.world(b).getBlock(x, y, z)) && Names.world(b).getBlock(x, y + 1, z) == 0) {
+            Names.world(b).setBlock(x, y, z, mat);
+            b.take(mat, 1);
+            b.setPosition(x + 0.5, y + 1.1, z + 0.5);
+        }
+    }
+
+    /** Called after a blueprint finishes: records shelter interior, lays connecting path, lights perimeter, places sign. */
+    private void onBuildFinished(Blueprint p, int ox, int oy, int oz, int f) {
+        remember("Built " + p.name + " at " + ox + " " + oz);
+        if (p.width >= 5 && p.depth >= 5) {
+            int[] mid = Blueprint.place(new int[]{p.width / 2, 0, p.depth / 2, 0}, ox, oy, oz, f);
+            if (!hasShelter) {
+                hasShelter = true;
+                shelterX = mid[0]; shelterY = mid[1]; shelterZ = mid[2];
+                int[] signSpot = Blueprint.place(new int[]{Math.max(0, p.doorX - 1), 0, -1, 0}, ox, oy, oz, f);
+                placeBaseSign(signSpot[0], signSpot[1], signSpot[2]);
+            }
+            if (p.doorX >= 0 && b.hasHome) {
+                int[] doorW = Blueprint.place(new int[]{p.doorX, 0, Math.max(0, p.doorZ) - 1, 0}, ox, oy, oz, f);
+                layBasePath(b.homeX, b.homeZ, doorW[0], doorW[2]);
+            }
+        }
+        lightBasePerimeter();
+    }
+
+    private void layBasePath(int x0, int z0, int x1, int z1) {
+        int steps = Math.min(36, Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)));
+        if (steps < 2 || b.count(4) < 4) return;
+        for (int i = 1; i < steps && b.count(4) > 0; i++) {
+            int x = x0 + (x1 - x0) * i / steps;
+            int z = z0 + (z1 - z0) * i / steps;
+            int y = Town.groundY(Names.world(b), x, z) - 1;
+            if (y < 2 || y > 124) continue;
+            int id = Names.world(b).getBlock(x, y, z);
+            if (id == 2 || id == 3 || id == 12) {
+                Names.world(b).setBlock(x, y, z, 4);
+                b.take(4, 1);
+            }
+        }
+    }
+
+    void lightBasePerimeter() {
+        if (!b.hasHome || Bots.block(50) == null) return;
+        if (b.count(50) < 4) craftTools(false);
+        if (b.count(50) <= 0) return;
+        int[][] ring = {{6, 0}, {-6, 0}, {0, 6}, {0, -6}, {6, 6}, {-6, 6}, {6, -6}, {-6, -6}, {12, 0}, {-12, 0}, {0, 12}, {0, -12}};
+        int placed = 0;
+        for (int[] off : ring) {
+            if (b.count(50) <= 0 || placed >= 4) break;
+            int x = b.homeX + off[0], z = b.homeZ + off[1];
+            int y = Town.groundY(Names.world(b), x, z);
+            if (y <= 2 || Math.abs(y - b.homeY) > 6) continue;
+            if (findNear(new int[]{50}, x, y, z, 5, false) != null) continue;
+            if (Names.world(b).getBlock(x, y, z) == 0 && Town.solidGround(Names.world(b), x, y - 1, z) && !liquidNext(x, y, z)) {
+                Names.world(b).setBlockWithMetadata(x, y, z, 50, 5);
+                b.take(50, 1);
+                placed++;
+            }
+        }
+    }
+
+    private void placeBaseSign(int x, int y, int z) {
+        if (Bots.block(63) == null) return;
+        int gy = Town.groundYNear(Names.world(b), x, y, z);
+        if (Names.world(b).getBlock(x, gy, z) != 0 || !Town.solidGround(Names.world(b), x, gy - 1, z)) return;
+        Names.world(b).setBlockWithMetadata(x, gy, z, 63, 0);
+        BlockEntity be = Names.world(b).getBlockEntity(x, gy, z);
+        if (be != null) {
+            try {
+                for (java.lang.reflect.Field f : be.getClass().getFields()) {
+                    if (f.getType() == String[].class) {
+                        String[] arr = (String[]) f.get(be);
+                        if (arr != null && arr.length >= 3) {
+                            arr[0] = b.botName() + "'s";
+                            arr[1] = "Base";
+                            arr[2] = personality().archetype.label;
+                        }
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    boolean trySocialTrade() {
+        tradeCooldown = 2400;
+        BotEntity best = null;
+        double bestD = 96;
+        for (BotEntity o : Bots.bots(Names.world(b))) {
+            if (o == b || o.removed) continue;
+            double d = b.distanceTo(o);
+            if (d < bestD) { bestD = d; best = o; }
+        }
+        if (best == null) return false;
+        int myOffer = 0, theirOffer = 0;
+        for (int id : personality().preferredOffers()) if (b.count(id) >= 6 && best.count(id) < 4) { myOffer = id; break; }
+        for (int id : best.brain.personality().preferredOffers()) if (id != myOffer && best.count(id) >= 6 && b.count(id) < 4) { theirOffer = id; break; }
+        if (myOffer == 0 || theirOffer == 0) return false;
+        if (bestD <= 10) {
+            int amtA = Math.min(4, b.count(myOffer) / 2);
+            int amtB = Math.min(4, best.count(theirOffer) / 2);
+            if (amtA > 0 && amtB > 0) {
+                b.take(myOffer, amtA); best.add(new ItemStack(myOffer, amtA, 0));
+                best.take(theirOffer, amtB); b.add(new ItemStack(theirOffer, amtB, 0));
+                String line = "Traded " + amtA + " " + Bots.name(myOffer) + " for " + amtB + " " + Bots.name(theirOffer) + " with " + best.botName();
+                remember(line);
+                best.brain.remember("Traded " + amtB + " " + Bots.name(theirOffer) + " for " + amtA + " " + Bots.name(myOffer) + " with " + b.botName());
+                say(line + ".");
+                return true;
+            }
+            return false;
+        }
+        tx = MathHelper.floor(best.x); ty = MathHelper.floor(best.shape.minY + 0.01); tz = MathHelper.floor(best.z);
+        startJob(Job.COME);
+        remember("Visited " + best.botName() + " to trade");
+        return true;
+    }
+
+    boolean executeLlmPlan(ModelPlanner.Plan p) {
+        if (p == null) return false;
+        if (p.reason != null && !p.reason.isEmpty()) remember("Plan (" + p.action + "): " + p.reason);
+        switch (p.action) {
+            case "mine": {
+                Want w = Want.of("ores");
+                if (w == null) return false;
+                want = w; wantCount = b.count(w.items) + 8; deliverToHome = b.hasHome && homeChest() != null; after = Job.GO_HOME;
+                startJob(Job.GATHER); return true;
+            }
+            case "wood": {
+                Want w = Want.of("wood");
+                if (w == null) return false;
+                want = w; wantCount = b.count(w.items) + 16; deliverToHome = b.hasHome && homeChest() != null; after = Job.GO_HOME;
+                startJob(Job.GATHER); return true;
+            }
+            case "farm":
+                if (hasFarm) { harvested = planted = 0; startJob(Job.FARM); return true; }
+                return startPersonalFarm();
+            case "hunt": {
+                Want w = Want.of("food");
+                if (w == null) return false;
+                want = w; wantCount = b.count(w.items) + 4; deliverToHome = false; after = Job.GO_HOME;
+                startJob(Job.HUNT); return true;
+            }
+            case "smelt":
+                if (b.hasHome && MachineRunner.hasWork(this)) { startJob(Job.GO_HOME); return true; }
+                return false;
+            case "trade":
+                return "off".equals(BotConfig.pvpMode) && trySocialTrade();
+            case "organize":
+                if (b.hasHome && homeChest() != null) { startJob(Job.DEPOSIT); return true; }
+                return false;
+            case "shelter":
+                if (b.hasHome) { startJob(Job.GO_HOME); return true; }
+                return false;
+            case "custombuild":
+                if (p.customPlan != null && b.hasHome && routineHouses < 10) {
+                    if (startBaseBuild(p.customPlan, false)) {
+                        remember("Building custom " + p.customPlan.name);
+                        return true;
+                    }
+                }
+                return false;
+            case "build": {
+                String kind = p.arg.isEmpty() ? personality().nextBuildKind(routineHouses) : p.arg;
+                Blueprint bp = Blueprint.of(kind, kind.equals("wall") ? 11 : 0);
+                return bp != null && b.hasHome && routineHouses < 10 && startBaseBuild(bp, routineHouses == 0);
+            }
+            case "explore": {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                tx = MathHelper.floor(b.x + Math.cos(a) * 64); tz = MathHelper.floor(b.z + Math.sin(a) * 64); ty = Names.world(b).getHeight(tx, tz);
+                startJob(Job.EXPLORE); return true;
+            }
+            default: return false;
+        }
     }
 
     private int[] freeSpotNear(int x, int y, int z) {
@@ -1392,12 +1725,14 @@ public class Brain {
     }
 
     private String persona() {
-        return "You are " + b.botName() + ", a friendly player in Minecraft Beta 1.7.3 (2011), helping " + b.owner + ". Talk like a casual"
+        return "You are " + b.botName() + ", an independent " + personality().archetype.label + " player in Minecraft (" + personality().archetype.trait + "). Talk like a casual"
                 + " player in chat: short, plain, no emoji, no quotes, never mention being an AI or a model. One sentence, under 15 words.";
     }
 
     private String plainReply(String text) {
         String t = text.toLowerCase(Locale.ROOT);
+        if (t.contains("diary") || t.contains("memory") || t.contains("remember") || t.contains("what did you find")) return diaryLine();
+        if (t.contains("who are you") || t.contains("personality") || t.contains("archetype")) return "I'm " + b.botName() + ", a " + personality().archetype.label + " (" + personality().archetype.trait + ").";
         if (t.contains("hi") || t.contains("hello") || t.contains("hey")) return "Hey!";
         if (t.contains("thank")) return "Anytime.";
         if (t.contains("?")) return "Not sure. Say \"/bot help\" for what I can do.";
@@ -1445,6 +1780,7 @@ public class Brain {
             if (id == 14 || id == 15 || id == 16 || id == 56 || id == 73 || id == 21 || id == 54 || id == 52 || id == 49 || (id > 96 && id < 256 && Bots.key(id).contains("ore")))
                 found.merge(Bots.name(id), 1, Integer::sum);
         }
+        if (!found.isEmpty()) remember("Spotted " + String.join(", ", found.keySet()) + " near " + x0 + " " + z0);
         return "Back from exploring" + (found.isEmpty() ? ", nothing special nearby." : ". Spotted: " + String.join(", ", found.keySet()) + ".");
     }
 
@@ -1469,7 +1805,16 @@ public class Brain {
             if (pb[3] == 0 ? replaceable(id) || !mayBreak(w[0], w[1], w[2], id) : id == pb[3]) planIndex++;
             else break;
         }
-        if (planIndex >= plan.blocks.size()) { String n = plan.name; String in = furnish(plan, planX, planY, planZ, planF); plan = null; endJob("Finished the " + n + "." + in); return; }
+        if (planIndex >= plan.blocks.size()) {
+            String n = plan.name;
+            Blueprint donePlan = plan;
+            int bx = planX, by = planY, bz = planZ, bf = planF;
+            String in = furnish(donePlan, bx, by, bz, bf);
+            plan = null;
+            onBuildFinished(donePlan, bx, by, bz, bf);
+            endJob("Finished the " + n + "." + in);
+            return;
+        }
         int[] pb = plan.blocks.get(planIndex);
         int[] w = Blueprint.place(pb, planX, planY, planZ, planF);
         int id = pb[3];
@@ -1741,8 +2086,14 @@ public class Brain {
             }
         }
         b.walkTo(fx + 0.5, fy, fz + 0.5, 0.35);
+        if (y <= 48 && ++mineTorchSteps >= 8) {
+            mineTorchSteps = 0;
+            placeMineTorch(x, y, z);
+        }
         return true;
     }
+
+    int bestPickTier() { return pickTier(); }
 
     /** Dig a way through the rock to a block it can't stand next to (an ore inside the stone). */
     private int tunnelX, tunnelZ, tunnelStill;
@@ -1795,6 +2146,9 @@ public class Brain {
         n.put("Chores", l);
         n.putBoolean("HasFarm", hasFarm);
         if (hasFarm) { n.putInt("FarmX", farmX); n.putInt("FarmY", farmY); n.putInt("FarmZ", farmZ); }
+        n.putBoolean("HasShelter", hasShelter);
+        if (hasShelter) { n.putInt("ShelterX", shelterX); n.putInt("ShelterY", shelterY); n.putInt("ShelterZ", shelterZ); }
+        if (!diary.isEmpty()) n.putString("Diary", String.join("||", diary));
         Town.write(this, n);
         StringBuilder gd = new StringBuilder(); for (int i : guideDone) gd.append(gd.length() == 0 ? "" : ",").append(i);
         n.putString("GuideDone", gd.toString());
@@ -1831,6 +2185,11 @@ public class Brain {
         for (int i = 0; l != null && i < l.size(); i++) { NbtCompound t = (NbtCompound) l.get(i); chores.add(new Chore(t.getString("What"), t.getInt("Count"))); }
         hasFarm = n.getBoolean("HasFarm");
         if (hasFarm) { farmX = n.getInt("FarmX"); farmY = n.getInt("FarmY"); farmZ = n.getInt("FarmZ"); }
+        hasShelter = n.getBoolean("HasShelter");
+        if (hasShelter) { shelterX = n.getInt("ShelterX"); shelterY = n.getInt("ShelterY"); shelterZ = n.getInt("ShelterZ"); }
+        diary.clear();
+        String dstr = n.getString("Diary");
+        if (dstr != null && !dstr.isEmpty()) for (String s : dstr.split("\\|\\|")) if (!s.isEmpty()) diary.addLast(s);
         Town.read(this, n);
         guideDone.clear();
         for (String v : n.getString("GuideDone").split(",")) try { if (!v.trim().isEmpty()) guideDone.add(Integer.parseInt(v.trim())); } catch (Exception ignored) {}
