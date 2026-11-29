@@ -9,4 +9,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface EntityWorldAccessor {
     @Accessor("world")
     World classicbots$world();
+
+    /** Footsteps on or off (Names.footsteps: sounds in classicbots.properties). */
+    @Accessor("makesSteps")
+    void classicbots$setMakesSteps(boolean on);
 }
