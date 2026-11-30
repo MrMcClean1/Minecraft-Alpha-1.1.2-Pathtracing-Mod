@@ -13,6 +13,22 @@ and the Path Tracer... button sits beside Controls... in Options.
 
 This stays a vanilla pack, like BetaPT: Alpha plus the path tracer, nothing else.
 
+**Modern inventory controls** (Alpha has no shift-click at all), on by default:
+
+| Control | What it does |
+|---|---|
+| Shift-click a crafting result | Crafts everything the grid can make, into your inventory |
+| Ctrl-click a crafting result | Crafts one stack into your inventory |
+| Shift-click a stack | Moves it to the other side: chest and you, hotbar and the rest of your inventory, armour onto you, ore and fuel into the right furnace slot |
+| Left-click + drag a stack | Spreads it evenly over the slots you drag across |
+| Right-click + drag a stack | Puts one item in each slot you drag across |
+| Double-click an item | Gathers that item from the screen into a full stack in your hand |
+| Number key over an item | Swaps it with that hotbar slot |
+
+Each can be switched off in `.minecraft/config/inventorycontrols.properties` (`enabled=false` switches them all
+off). The code is `inv/InvControls.java`, shared with Classic PT's Indev; test: an empty file
+`.minecraft/inventorycontrols-test/run` arms one launch (report in `inventorycontrols-test/report.txt`).
+
 Alpha 1.1.2_01 differs from Beta 1.7.3: no biome colours (grass and leaves are green in terrain.png), no weather,
 no Nether, no texture packs, and its terrain.png has a different tile 38 (the iron block's side, where Beta keeps the
 grass side overlay), so the grass overlay is off. The port answers those (render/Dim.java) instead of reading them.
