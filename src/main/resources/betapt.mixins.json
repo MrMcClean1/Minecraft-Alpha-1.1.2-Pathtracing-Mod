@@ -32,7 +32,7 @@
     "ChunkSortMixin",
     "ButtonWidgetAccessor",
     "TessellatorCaptureMixin",
-    "TessellatorAccessor"
+    "TessellatorAccessor", "InventoryControlsMixin", "FurnaceInvoker"
   ],
   "injectors": {
     "defaultRequire": 1

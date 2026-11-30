@@ -19,6 +19,7 @@ public class BotTestTickMixin {
     private void classicbots$tick(CallbackInfo ci) {
         Minecraft mc = (Minecraft) (Object) this;
         if (BotTest.ON) BotTest.tick(mc);
+        if (com.mrmcclean.betapt.inv.InvTest.ON) com.mrmcclean.betapt.inv.InvTest.tick(mc);
         com.mrmcclean.betapt.bots.VoiceChat.tick(mc.world != null && mc.screen == null, mc.player, net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toFile()); // optional voice chat
         boolean down = mc.world != null && !mc.isMultiplayer() && mc.screen == null && Keyboard.isKeyDown(mc.options.chatKey.keyCode);
         if (down && !classicbots$chatDown) mc.openScreen(new ChatScreen());
@@ -27,5 +28,5 @@ public class BotTestTickMixin {
 
     /** A test runs behind other windows: Alpha would pause single player (the game menu) once it loses focus, and the bots stand still. */
     @Inject(method = "pauseGame", at = @At("HEAD"), cancellable = true)
-    private void classicbots$noPause(CallbackInfo ci) { if (BotTest.ON) ci.cancel(); }
+    private void classicbots$noPause(CallbackInfo ci) { if (BotTest.ON || com.mrmcclean.betapt.inv.InvTest.ON) ci.cancel(); }
 }
