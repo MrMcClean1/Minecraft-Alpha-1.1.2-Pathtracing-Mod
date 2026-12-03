@@ -127,7 +127,10 @@ public final class Guide {
             else { int n = 0; for (int id : s.ids) n += has(p, id); ok = n >= s.amount; }
             if (ok) { d.add(i); fresh.add(i); }
         }
-        if (!fresh.isEmpty()) save();
+        if (!fresh.isEmpty()) {
+            save();
+            BotRoster.recordChapter(Names.CHAPTER_KEY, p.name, d.size(), st.size());
+        }
         return fresh;
     }
 
