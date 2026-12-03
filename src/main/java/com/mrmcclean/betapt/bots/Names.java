@@ -9,6 +9,8 @@ public final class Names {
 
     /** Yaw counted as from Alpha on (0 faces +z); Classic 0.30's own Names has 180. */
     static final double YAW_OFFSET = 0;
+    static final String ERA_NAME = "Alpha 1.1.2";
+    static final String CHAPTER_KEY = "alpha";
 
     private static final String[] NAMES = new String[400];
     static {
