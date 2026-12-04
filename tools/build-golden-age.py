@@ -79,9 +79,11 @@ def main():
         (cfg_dir / "alphapt-goldenage.properties").write_text(
             "# Pack 3: Alpha 1.1.2 Golden Age comforts (toggle anytime in Options > Golden Age...)\n"
             "coordsOverlay=true\n"
+            "compassStrip=true\n"
             "deathChest=true\n"
             "recipeHints=true\n"
-            "goals=true\n",
+            "goals=true\n"
+            "restAtNight=false\n",
             encoding="utf-8",
         )
 
