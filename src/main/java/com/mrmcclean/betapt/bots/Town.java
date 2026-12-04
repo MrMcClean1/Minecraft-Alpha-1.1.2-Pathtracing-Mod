@@ -100,6 +100,7 @@ public final class Town {
             for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
                 int px = x + dx, pz = z + dz;
+                if (!Names.inBounds(w, px, pz)) continue;
                 int py = groundYNear(w, px, hintY, pz);
                 if (!clearSpot(w, px, py, pz) || !solidGround(w, px, py - 1, pz)) continue;
                 int d = dx * dx + dz * dz + Math.abs(py - hintY) * 2;
@@ -176,15 +177,29 @@ public final class Town {
         return east ? new int[]{doorX, y, rowZ - half, 3, doorX, rowZ, i} : new int[]{doorX, y, rowZ + half, 1, doorX, rowZ, i};
     }
 
-    /** Flat enough: the ground under every block of the plan within maxDiff of the door's, and no water or lava. */
+    /** Flat enough: the ground under every block of the plan within maxDiff of the door's, inside map bounds, and no water or lava. */
     static boolean flat(World w, int[] o, boolean hut, int maxDiff) {
         for (int[] pb : Blueprint.of(hut ? "hut" : "house", 0).blocks) {
             if (pb[1] != 0) continue;
             int[] q = Blueprint.place(pb, o[0], o[1], o[2], o[3]);
+            if (!Names.inBounds(w, q[0], q[2])) return false;
             int top = groundY(w, q[0], q[2]), below = w.getBlock(q[0], top - 1, q[2]);
             if (Math.abs(top - o[1]) > maxDiff || below >= 8 && below <= 11) return false;
         }
         return true;
+    }
+
+    /** Count of completed town buildings across active towns in this world. */
+    public static int buildingCount(World w) {
+        if (w == null || ALL.isEmpty()) return 0;
+        int n = 0;
+        for (Data d : ALL.values()) {
+            Member dummy = new Member(d, Job.BUILDER);
+            for (int i = 0; i < d.plots.size(); i++) {
+                try { if (built(w, dummy, i)) n++; } catch (Throwable ignored) {}
+            }
+        }
+        return n;
     }
 
     /** A town's own blocks (its buildings, street, chest and field) inside its area: no bot breaks them. */

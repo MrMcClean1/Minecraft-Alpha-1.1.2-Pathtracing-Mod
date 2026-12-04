@@ -192,13 +192,104 @@ public final class InvTest {
                     next();
                 }
                 case 12 -> {
-                    String head = "Inventory controls test (Alpha): " + passed + " passed, " + failed + " failed\n";
+                    // Pack 3 Golden Age comforts & cross-era BotRoster checks
+                    boolean prevDc = com.mrmcclean.betapt.golden.GoldenAge.deathChest;
+                    boolean prevGoals = com.mrmcclean.betapt.golden.GoldenAge.goals;
+                    String prevRoster = com.mrmcclean.betapt.bots.BotConfig.rosterFile;
+                    try {
+                        // 1. Waypoints
+                        com.mrmcclean.betapt.golden.GoldenAge.handleCommand(mc.player, "/wp add home_test");
+                        check(com.mrmcclean.betapt.golden.GoldenAge.waypoints(mc.world).containsKey("home_test"),
+                                "Golden Age waypoints: /wp add saves waypoint");
+                        com.mrmcclean.betapt.golden.GoldenAge.handleCommand(mc.player, "/wp del home_test");
+                        check(!com.mrmcclean.betapt.golden.GoldenAge.waypoints(mc.world).containsKey("home_test"),
+                                "Golden Age waypoints: /wp del removes waypoint");
+
+                        // 2. Live Alpha 1.1.2 recipes
+                        int totalRecipes = com.mrmcclean.betapt.golden.GoldenAge.allRecipes().size();
+                        int torchHits = com.mrmcclean.betapt.golden.GoldenAge.findRecipes("torch").size();
+                        check(totalRecipes >= 50 && torchHits >= 1,
+                                "Golden Age recipe hints: reads live Alpha recipes (" + totalRecipes + " total, " + torchHits + " torch)");
+
+                        // 3. Death chest (off vs on)
+                        clear(mc.player.inventory);
+                        mc.player.inventory.items[0] = new ItemStack(278, 1, 0);
+                        mc.player.inventory.items[1] = new ItemStack(50, 16, 0);
+                        com.mrmcclean.betapt.golden.GoldenAge.deathChest = false;
+                        check(!com.mrmcclean.betapt.golden.GoldenAge.placeDeathChest(mc.player)
+                                && mc.player.inventory.items[0] != null,
+                                "Golden Age death chest: off by default does not place chest");
+                        com.mrmcclean.betapt.golden.GoldenAge.deathChest = true;
+                        int px = (int) Math.floor(mc.player.x), py = (int) Math.floor(mc.player.shape.minY + 0.01), pz = (int) Math.floor(mc.player.z);
+                        boolean placed = com.mrmcclean.betapt.golden.GoldenAge.placeDeathChest(mc.player);
+                        int found = 0, cx = 0, cy = 0, cz = 0;
+                        for (int dx = -2; dx <= 2; dx++) for (int dy = 0; dy <= 3; dy++) for (int dz = -2; dz <= 2; dz++) {
+                            if (mc.world.getBlock(px + dx, py + dy, pz + dz) == 54
+                                    && mc.world.getBlockEntity(px + dx, py + dy, pz + dz) instanceof ChestBlockEntity c) {
+                                int cnt = 0;
+                                for (int i = 0; i < c.getSize(); i++) if (c.getItem(i) != null) cnt++;
+                                if (cnt == 2) { found = cnt; cx = px + dx; cy = py + dy; cz = pz + dz; }
+                            }
+                        }
+                        check(placed && found == 2 && mc.player.inventory.items[0] == null,
+                                "Golden Age death chest: keeps 100% of carried stacks (2/2)");
+                        if (found == 2) {
+                            if (mc.world.getBlockEntity(cx, cy, cz) instanceof ChestBlockEntity c)
+                                for (int i = 0; i < c.getSize(); i++) c.setItem(i, null);
+                            mc.world.setBlock(cx, cy, cz, 0);
+                        }
+
+                        // 4. Golden Age goals
+                        clear(mc.player.inventory);
+                        mc.player.inventory.items[0] = new ItemStack(58, 1, 0); // crafting table
+                        com.mrmcclean.betapt.golden.GoldenAge.goals = true;
+                        com.mrmcclean.betapt.golden.GoldenAge.checkGoals(mc.world, mc.player);
+                        check(com.mrmcclean.betapt.golden.GoldenAge.reachedGoals(mc.world).contains("table"),
+                                "Golden Age goals: Crafting Table goal ticks off");
+                        clear(mc.player.inventory);
+
+                        // 5. Screens open cleanly
+                        mc.openScreen(new com.mrmcclean.betapt.golden.GoldenAgeScreen(null));
+                        mc.openScreen(new com.mrmcclean.betapt.golden.GoldenRecipesScreen(null, "pickaxe"));
+                        mc.openScreen(null);
+                        check(true, "Golden Age options and recipe screens open cleanly");
+
+                        // 6. Cross-era BotRoster round-trip in Alpha
+                        java.nio.file.Path tmpRoster = Files.createTempFile("alpha-tta-roster-", ".properties");
+                        Files.deleteIfExists(tmpRoster);
+                        com.mrmcclean.betapt.bots.BotConfig.rosterFile = tmpRoster.toString();
+                        com.mrmcclean.betapt.bots.BotEntity b = com.mrmcclean.betapt.bots.Bots.factory.apply(mc.world);
+                        b.setBotName("AlphaScout");
+                        b.owner = mc.player.name;
+                        b.setPositionAndAngles(mc.player.x + 2, mc.player.y, mc.player.z, 0, 0);
+                        b.inv[0] = new ItemStack(257, 1, 0); // iron pickaxe
+                        mc.world.addEntity(b);
+                        String exp = com.mrmcclean.betapt.bots.BotRoster.exportBots(mc.world, mc.player, "AlphaScout");
+                        b.remove();
+                        String imp = com.mrmcclean.betapt.bots.BotRoster.importBots(mc.world, mc.player, "AlphaScout");
+                        com.mrmcclean.betapt.bots.BotEntity restored = null;
+                        for (com.mrmcclean.betapt.bots.BotEntity x : com.mrmcclean.betapt.bots.Bots.bots(mc.world))
+                            if ("AlphaScout".equals(x.botName())) restored = x;
+                        check(exp.startsWith("Exported 1 bot") && imp.startsWith("Imported 1 bot")
+                                && restored != null && restored.inv[0] != null && restored.inv[0].id == 257,
+                                "Alpha BotRoster export/import preserves name and iron pickaxe keepsake");
+                        if (restored != null) restored.remove();
+                        Files.deleteIfExists(tmpRoster);
+                    } finally {
+                        com.mrmcclean.betapt.golden.GoldenAge.deathChest = prevDc;
+                        com.mrmcclean.betapt.golden.GoldenAge.goals = prevGoals;
+                        com.mrmcclean.betapt.bots.BotConfig.rosterFile = prevRoster;
+                    }
+                    next();
+                }
+                case 13 -> {
+                    String head = "Inventory controls & Golden Age test (Alpha): " + passed + " passed, " + failed + " failed\n";
                     DIR.mkdirs();
                     Files.writeString(new File(DIR, "report.txt").toPath(), head + report);
                     System.out.println("INVTEST Done: " + passed + " passed, " + failed + " failed");
                     next();
                 }
-                case 13 -> { if (wait > 20) mc.running = false; }
+                case 14 -> { if (wait > 20) mc.running = false; }
                 default -> {}
             }
         } catch (Throwable t) {

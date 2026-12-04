@@ -43,6 +43,7 @@ public class MinecraftMixin {
     private void betapt$afterTick(CallbackInfo ci) {
         AutoTest.afterTick((Minecraft) (Object) this);
         com.mrmcclean.betapt.test.ModTest.afterTick((Minecraft) (Object) this);
+        com.mrmcclean.betapt.golden.GoldenAge.tick((Minecraft) (Object) this);
     }
 
     /** The frame's lighting updates: a few milliseconds' worth, not up to 500 big ones (ClientLighting). */

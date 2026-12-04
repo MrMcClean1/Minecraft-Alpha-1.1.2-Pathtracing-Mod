@@ -10,7 +10,7 @@ public final class Names {
     /** Yaw counted as from Alpha on (0 faces +z); Classic 0.30's own Names has 180. */
     static final double YAW_OFFSET = 0;
     static final String ERA_NAME = "Alpha 1.1.2";
-    static final String CHAPTER_KEY = "alpha";
+    public static final String CHAPTER_KEY = "alpha";
 
     private static final String[] NAMES = new String[400];
     static {
@@ -38,7 +38,7 @@ public final class Names {
 
     static String key(int id) { return id >= 0 && id < NAMES.length && NAMES[id] != null ? NAMES[id] : ""; }
 
-    static String name(int id) { String k = key(id); return k.isEmpty() ? "thing " + id : k; }
+    public static String name(int id) { String k = key(id); return k.isEmpty() ? "thing " + id : k; }
 
     /** How long a block takes to break (Alpha keeps it protected). */
     static float hardness(Block b) { return ((com.mrmcclean.betapt.bots.mixin.BlockAccessor) b).classicbots$miningTime(); }
@@ -72,11 +72,14 @@ public final class Names {
     }
 
     /** Alpha single player: an answer to a command shows in chat. */
-    static void tell(net.minecraft.entity.mob.player.PlayerEntity p, String msg) { BotsClient.show(msg); }
+    public static void tell(net.minecraft.entity.mob.player.PlayerEntity p, String msg) { BotsClient.show(msg); }
 
     public static float eye(net.minecraft.entity.Entity e) { return e.height * 0.85F; }
 
     public static net.minecraft.world.World world(net.minecraft.entity.Entity e) { return ((com.mrmcclean.betapt.bots.mixin.EntityWorldAccessor) e).classicbots$world(); }
+
+    /** Infinite worlds in Alpha have no horizontal border; Classic/Indev override to clamp finite islands. */
+    static boolean inBounds(net.minecraft.world.World w, int x, int z) { return true; }
 
     private static final int[] HUNGER = new int[400];
     static { HUNGER[260] = 4; HUNGER[282] = 10; HUNGER[297] = 5; HUNGER[319] = 3; HUNGER[320] = 8; HUNGER[322] = 42; HUNGER[349] = 2; HUNGER[350] = 5; }
