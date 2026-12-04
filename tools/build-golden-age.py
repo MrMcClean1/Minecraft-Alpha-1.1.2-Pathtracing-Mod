@@ -21,6 +21,9 @@ SKIP_DIRS = {
 SKIP_SUFFIXES = (".disabled", ".bak", ".before-inv", ".before-keep", ".before-sounds", ".before-worldshots", ".log", ".lck")
 
 
+KEEP_OPTIONAL_PREFIXES = ("alternate-current-", "WindowsPriorityBoost-", "legacyfix-")
+
+
 def copy_clean(src: Path, dst: Path):
     for root, dirs, files in os.walk(src):
         rel = Path(root).relative_to(src)
@@ -28,7 +31,8 @@ def copy_clean(src: Path, dst: Path):
         target_dir = dst / rel
         target_dir.mkdir(parents=True, exist_ok=True)
         for f in files:
-            if any(f.endswith(s) for s in SKIP_SUFFIXES) or ".before-" in f:
+            keep_opt = any(f.startswith(p) for p in KEEP_OPTIONAL_PREFIXES) and f.endswith(".jar.disabled")
+            if not keep_opt and (any(f.endswith(s) for s in SKIP_SUFFIXES) or ".before-" in f):
                 continue
             shutil.copy2(Path(root) / f, target_dir / f)
 

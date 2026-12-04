@@ -508,4 +508,44 @@ public final class GoldenAge {
         if (w == null || w.saveDir == null) return null;
         return new File(w.saveDir, name);
     }
+
+    // ------------------------------------------------------------------ optional mod toggles (.jar <-> .jar.disabled)
+
+    public static final String[][] OPTIONAL_MODS = {
+            {"alternate-current-", "Alternate Current (Redstone)"},
+            {"WindowsPriorityBoost-", "Windows Priority Boost"},
+            {"legacyfix-", "LegacyFix (Legacy Patches)"}
+    };
+
+    private static File modsDir() {
+        return FabricLoader.getInstance().getGameDir().resolve("mods").toFile();
+    }
+
+    public static File findOptionalMod(String prefix) {
+        File dir = modsDir();
+        if (!dir.isDirectory()) return null;
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName();
+            if (n.startsWith(prefix) && (n.endsWith(".jar") || n.endsWith(".jar.disabled"))) return f;
+        }
+        return null;
+    }
+
+    public static boolean isOptionalModEnabled(String prefix) {
+        File f = findOptionalMod(prefix);
+        return f != null && f.getName().endsWith(".jar");
+    }
+
+    public static boolean toggleOptionalMod(String prefix) {
+        File f = findOptionalMod(prefix);
+        if (f == null) return false;
+        String n = f.getName();
+        File target = n.endsWith(".jar.disabled")
+                ? new File(f.getParentFile(), n.substring(0, n.length() - ".disabled".length()))
+                : new File(f.getParentFile(), n + ".disabled");
+        return f.renameTo(target);
+    }
 }
