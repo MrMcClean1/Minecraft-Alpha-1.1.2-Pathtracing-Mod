@@ -38,9 +38,11 @@ public final class GoldenAge {
     private GoldenAge() {}
 
     public static boolean coordsOverlay = false;
+    public static boolean compassStrip = false;
     public static boolean deathChest = false;
     public static boolean recipeHints = true;
     public static boolean goals = false;
+    public static boolean restAtNight = false;
     private static boolean loaded = false;
 
     private static Path configPath() {
@@ -56,9 +58,11 @@ public final class GoldenAge {
         try (var r = Files.newBufferedReader(p, StandardCharsets.UTF_8)) {
             props.load(r);
             coordsOverlay = parseBool(props.getProperty("coordsOverlay"), coordsOverlay);
+            compassStrip = parseBool(props.getProperty("compassStrip"), compassStrip);
             deathChest = parseBool(props.getProperty("deathChest"), deathChest);
             recipeHints = parseBool(props.getProperty("recipeHints"), recipeHints);
             goals = parseBool(props.getProperty("goals"), goals);
+            restAtNight = parseBool(props.getProperty("restAtNight"), restAtNight);
         } catch (Throwable t) {
             BetaPT.LOGGER.warn("GoldenAge: couldn't read {}: {}", p, t.toString());
         }
@@ -71,9 +75,11 @@ public final class GoldenAge {
             if (p.getParent() != null) Files.createDirectories(p.getParent());
             String content = "# Alpha PT Golden Age comforts (each toggleable in Options > Golden Age...)\n"
                     + "coordsOverlay=" + coordsOverlay + "\n"
+                    + "compassStrip=" + compassStrip + "\n"
                     + "deathChest=" + deathChest + "\n"
                     + "recipeHints=" + recipeHints + "\n"
-                    + "goals=" + goals + "\n";
+                    + "goals=" + goals + "\n"
+                    + "restAtNight=" + restAtNight + "\n";
             Files.writeString(p, content, StandardCharsets.UTF_8);
         } catch (Throwable t) {
             BetaPT.LOGGER.warn("GoldenAge: couldn't save {}: {}", p, t.toString());
@@ -131,35 +137,95 @@ public final class GoldenAge {
 
     public static void drawHud(Minecraft mc, GuiElement hud, boolean f3Open) {
         load();
-        if (!coordsOverlay || f3Open || mc.world == null || mc.player == null || mc.screen != null) return;
+        if (f3Open || mc.world == null || mc.player == null || mc.screen != null) return;
         PlayerEntity p = mc.player;
-        int x = (int) Math.floor(p.x);
-        int y = (int) Math.floor(p.shape.minY + 0.01);
-        int z = (int) Math.floor(p.z);
-        String facing = facingLabel(p.yaw);
-        long day = Math.max(1L, (mc.world.ticks / 24000L) + 1L);
-        String line1 = "XYZ: " + x + " " + y + " " + z + "  " + facing + "  Day " + day;
+        TextRenderer tr = mc.textRenderer;
+        if (coordsOverlay) {
+            int x = (int) Math.floor(p.x);
+            int y = (int) Math.floor(p.shape.minY + 0.01);
+            int z = (int) Math.floor(p.z);
+            String facing = facingLabel(p.yaw);
+            long day = Math.max(1L, (mc.world.ticks / 24000L) + 1L);
+            String line1 = "XYZ: " + x + " " + y + " " + z + "  " + facing + "  Day " + day;
 
-        String line2 = null;
-        Map<String, int[]> wps = waypoints(mc.world);
-        if (!wps.isEmpty()) {
-            String bestName = null;
-            int[] bestPos = null;
-            double bestD2 = Double.MAX_VALUE;
-            for (var e : wps.entrySet()) {
-                int[] pos = e.getValue();
-                double dx = pos[0] - p.x, dz = pos[2] - p.z;
-                double d2 = dx * dx + dz * dz;
-                if (d2 < bestD2) { bestD2 = d2; bestName = e.getKey(); bestPos = pos; }
+            String line2 = null;
+            Map<String, int[]> wps = waypoints(mc.world);
+            if (!wps.isEmpty()) {
+                String bestName = null;
+                int[] bestPos = null;
+                double bestD2 = Double.MAX_VALUE;
+                for (var e : wps.entrySet()) {
+                    int[] pos = e.getValue();
+                    double dx = pos[0] - p.x, dz = pos[2] - p.z;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 < bestD2) { bestD2 = d2; bestName = e.getKey(); bestPos = pos; }
+                }
+                if (bestName != null && bestPos != null) {
+                    int dist = (int) Math.round(Math.sqrt(bestD2));
+                    line2 = "WP " + bestName + ": " + dist + "m (" + bearing(p.x, p.z, bestPos[0], bestPos[2]) + ")";
+                }
             }
-            if (bestName != null && bestPos != null) {
-                int dist = (int) Math.round(Math.sqrt(bestD2));
-                line2 = "WP " + bestName + ": " + dist + "m (" + bearing(p.x, p.z, bestPos[0], bestPos[2]) + ")";
+            hud.drawString(tr, line1, 4, 4, 0xF0F0F0);
+            if (line2 != null) hud.drawString(tr, line2, 4, 14, 0xFFE888);
+        }
+        if (compassStrip) drawCompassStrip(mc, hud, tr, p);
+    }
+
+    private static void drawCompassStrip(Minecraft mc, GuiElement hud, TextRenderer tr, PlayerEntity p) {
+        int sw = new net.minecraft.client.render.Window(mc.width, mc.height).getWidth();
+        int halfW = Math.min(90, sw / 4);
+        int cx = sw / 2;
+        int y = 4;
+        // Center indicator tick
+        hud.drawCenteredString(tr, "|", cx, y, 0x666666);
+        float playerDeg = ((p.yaw % 360f) + 360f) % 360f;
+        String[] labels = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+        for (int i = 0; i < 8; i++) {
+            float diff = wrapDeg(i * 45f - playerDeg);
+            if (Math.abs(diff) <= 75f) {
+                int px = cx + Math.round((diff / 75f) * halfW);
+                boolean card = (i % 2 == 0);
+                hud.drawCenteredString(tr, labels[i], px, y, card ? 0xFFFFFF : 0x909090);
             }
         }
-        TextRenderer tr = mc.textRenderer;
-        hud.drawString(tr, line1, 4, 4, 0xF0F0F0);
-        if (line2 != null) hud.drawString(tr, line2, 4, 14, 0xFFE888);
+        for (var e : waypoints(mc.world).entrySet()) {
+            int[] pos = e.getValue();
+            double dx = pos[0] - p.x, dz = pos[2] - p.z;
+            if (dx * dx + dz * dz < 4.0) continue;
+            float wpDeg = (float) Math.toDegrees(Math.atan2(-dx, dz));
+            if (wpDeg < 0) wpDeg += 360f;
+            float diff = wrapDeg(wpDeg - playerDeg);
+            if (Math.abs(diff) <= 75f) {
+                int px = cx + Math.round((diff / 75f) * halfW);
+                String tag = "*" + (e.getKey().length() > 6 ? e.getKey().substring(0, 6) : e.getKey());
+                hud.drawCenteredString(tr, tag, px, y + 9, 0xFFE855);
+            }
+        }
+    }
+
+    private static float wrapDeg(float d) {
+        while (d > 180f) d -= 360f;
+        while (d < -180f) d += 360f;
+        return d;
+    }
+
+    /** Optional comfort (off by default): skip night when indoors via /rest. */
+    public static String tryRest(World w, PlayerEntity p) {
+        load();
+        if (!restAtNight) return "Rest till Dawn is off (enable in Options > Golden Age...).";
+        if (w == null || p == null || w.isMultiplayer) return "Rest only works in single player.";
+        long tod = w.ticks % 24000L;
+        if (tod < 12500L && tod > 500L) return "You can only rest at night (dusk to dawn).";
+        int px = (int) Math.floor(p.x), py = (int) Math.floor(p.shape.minY + 0.01), pz = (int) Math.floor(p.z);
+        boolean roof = false;
+        for (int dy = 2; dy <= 10 && py + dy < 127; dy++) {
+            if (w.getBlock(px, py + dy, pz) != 0) { roof = true; break; }
+        }
+        if (!roof) return "Build a roof overhead before resting for the night.";
+        long nextMorning = ((w.ticks / 24000L) + 1L) * 24000L + 1000L;
+        w.setTime(nextMorning);
+        p.health = Math.min(20, p.health + 4);
+        return "You rested until dawn (Day " + ((nextMorning / 24000L) + 1L) + ").";
     }
 
     public static String facingLabel(float yaw) {
@@ -494,6 +560,10 @@ public final class GoldenAge {
             for (Goal g : GOALS) {
                 Names.tell(p, (done.contains(g.id) ? "  [x] " : "  [ ] ") + g.title);
             }
+            return true;
+        }
+        if (lower.equals("/rest")) {
+            Names.tell(p, tryRest(w, p));
             return true;
         }
         if (lower.equals("/golden")) {

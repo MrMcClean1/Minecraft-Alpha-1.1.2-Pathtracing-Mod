@@ -130,8 +130,8 @@ public final class AlphaTest {
                 if (pt.vkActive && (com.mrmcclean.betapt.render.VkBridge.chunksSent > 0 || com.mrmcclean.betapt.render.VkBridge.chunksMeshed > 0) && frames - settleFrom < 1200) { wait = 10; traceWaited = true; return; }
                 // the tracer takes changed chunks in a few a frame: wait (up to 10 s) until the ones around the camera are in,
                 // then let the picture settle (the south view, the first, came out with the platform's old ground)
-                if (com.mrmcclean.betapt.render.VoxelWorld.pendingNear((int) Math.floor(mc.player.x) >> 4, (int) Math.floor(mc.player.z) >> 4, 3) > 0
-                        && frames - settleFrom < 600) { wait = 5; traceWaited = true; return; }
+                if (com.mrmcclean.betapt.render.VoxelWorld.pendingNear((int) Math.floor(mc.player.x) >> 4, (int) Math.floor(mc.player.z) >> 4, 4) > 0
+                        && frames - settleFrom < 720) { wait = 5; traceWaited = true; return; }
                 if (traceWaited) { traceWaited = false; wait = settle(); return; }
                 traced = grab(mc); pt.enabled = false; stage = 3; wait = 4; ownFrom = frames;
             }

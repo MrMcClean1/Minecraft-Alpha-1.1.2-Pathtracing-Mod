@@ -248,11 +248,27 @@ public final class InvTest {
                                 "Golden Age goals: Crafting Table goal ticks off");
                         clear(mc.player.inventory);
 
-                        // 5. Screens open cleanly
+                        // 5. Screens open cleanly & optional Rest till Dawn check
                         mc.openScreen(new com.mrmcclean.betapt.golden.GoldenAgeScreen(null));
                         mc.openScreen(new com.mrmcclean.betapt.golden.GoldenRecipesScreen(null, "pickaxe"));
                         mc.openScreen(null);
                         check(true, "Golden Age options and recipe screens open cleanly");
+                        boolean prevRest = com.mrmcclean.betapt.golden.GoldenAge.restAtNight;
+                        try {
+                            com.mrmcclean.betapt.golden.GoldenAge.restAtNight = false;
+                            String offMsg = com.mrmcclean.betapt.golden.GoldenAge.tryRest(mc.world, mc.player);
+                            com.mrmcclean.betapt.golden.GoldenAge.restAtNight = true;
+                            mc.world.setTime(15000L);
+                            int rx = (int) Math.floor(mc.player.x), ry = (int) Math.floor(mc.player.shape.minY + 0.01), rz = (int) Math.floor(mc.player.z);
+                            int prevRoof = mc.world.getBlock(rx, ry + 3, rz);
+                            mc.world.setBlock(rx, ry + 3, rz, 5);
+                            String onMsg = com.mrmcclean.betapt.golden.GoldenAge.tryRest(mc.world, mc.player);
+                            mc.world.setBlock(rx, ry + 3, rz, prevRoof);
+                            check(offMsg.contains("off") && onMsg.contains("dawn"),
+                                    "Golden Age optional /rest skips night indoors when enabled");
+                        } finally {
+                            com.mrmcclean.betapt.golden.GoldenAge.restAtNight = prevRest;
+                        }
 
                         // 6. Cross-era BotRoster round-trip in Alpha
                         java.nio.file.Path tmpRoster = Files.createTempFile("alpha-tta-roster-", ".properties");
