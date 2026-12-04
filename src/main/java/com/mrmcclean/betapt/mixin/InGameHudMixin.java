@@ -22,12 +22,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameGui.class)
 public abstract class InGameHudMixin extends GuiElement {
     @Shadow private Minecraft minecraft;
+    private boolean betapt$drewF3;
+
+    @Inject(method = "render", at = @At("HEAD"))
+    private void betapt$resetF3Flag(float tickDelta, boolean screenOpen, int mouseX, int mouseY, CallbackInfo ci) {
+        betapt$drewF3 = false;
+    }
 
     @Inject(
             method = "render",
             at = @At(value = "INVOKE", target = "Ljava/lang/Runtime;getRuntime()Ljava/lang/Runtime;", ordinal = 0)
     )
     private void betapt$drawDebugLines(float tickDelta, boolean screenOpen, int mouseX, int mouseY, CallbackInfo ci) {
+        betapt$drewF3 = true;
         TextRenderer text = this.minecraft.textRenderer;
         int ok = 0x55FF55, bad = 0xFF5555, info = 0xE0E0E0;
         int y = 100;
@@ -74,6 +81,7 @@ public abstract class InGameHudMixin extends GuiElement {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void betapt$drawAutotestBanner(float tickDelta, boolean screenOpen, int mouseX, int mouseY, CallbackInfo ci) {
+        com.mrmcclean.betapt.golden.GoldenAge.drawHud(this.minecraft, this, betapt$drewF3);
         if (com.mrmcclean.betapt.test.AutoTest.running() || com.mrmcclean.betapt.test.ModTest.running()) {
             String s = com.mrmcclean.betapt.test.AutoTest.running() ? com.mrmcclean.betapt.test.AutoTest.status() : com.mrmcclean.betapt.test.ModTest.status();
             this.drawString(this.minecraft.textRenderer, s, 2, 2 + 10 * 20, 0xFFFF55);

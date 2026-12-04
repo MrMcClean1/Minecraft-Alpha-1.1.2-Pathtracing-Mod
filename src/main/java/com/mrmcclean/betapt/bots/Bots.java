@@ -99,6 +99,7 @@ public final class Bots {
         init();
         String m = msg.trim();
         if (m.toLowerCase(Locale.ROOT).startsWith("/bot")) { command(p, m.substring(4).trim()); return true; }
+        if (com.mrmcclean.betapt.golden.GoldenAge.handleCommand(p, m)) return true;
         if (!BotConfig.enabled || p == null) return false;
         List<BotEntity> mine = bots(Names.world(p));
         if (mine.isEmpty()) return false;
