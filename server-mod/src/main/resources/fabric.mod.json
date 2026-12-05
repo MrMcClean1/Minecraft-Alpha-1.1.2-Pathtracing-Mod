@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "alphapt-server",
+  "version": "${version}",
+  "name": "Alpha PT Server Fixes & Pi Optimizer",
+  "description": "Fixes classic Alpha 0.2.1 SMP bugs (health, combat, furnaces, chests, buckets, minecarts) and optimizes server performance for Raspberry Pi and desktop hosts.",
+  "authors": ["MrMcClean"],
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["com.mrmcclean.alphaserver.AlphaServerMod"]
+  },
+  "mixins": ["alphaserver.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0"
+  }
+}

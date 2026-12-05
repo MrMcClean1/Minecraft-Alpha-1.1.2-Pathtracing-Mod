@@ -35,7 +35,14 @@
     "ChunkSortMixin",
     "ButtonWidgetAccessor",
     "TessellatorCaptureMixin",
-    "TessellatorAccessor", "InventoryControlsMixin", "FurnaceInvoker"
+    "TessellatorAccessor",
+    "InventoryControlsMixin",
+    "FurnaceInvoker",
+    "SmpConnectionPerfMixin",
+    "SmpClientNetMixin",
+    "SmpClientPlayerMixin",
+    "SmpDeathScreenMixin",
+    "SmpItemUseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
