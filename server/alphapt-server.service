@@ -1,0 +1,16 @@
+[Unit]
+Description=AlphaPT Ornithe Alpha a0.2.1 Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/pi/alphapt-server
+ExecStart=/bin/bash /home/pi/alphapt-server/start-pi.sh
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
