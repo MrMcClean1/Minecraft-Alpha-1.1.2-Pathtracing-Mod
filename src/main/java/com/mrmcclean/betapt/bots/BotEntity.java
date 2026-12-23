@@ -626,6 +626,8 @@ public class BotEntity extends MobEntity {
         brain.equipBest();
     }
 
+    boolean canSeeEntity(Entity e) { return super.canSee(e); }
+
     public static boolean isFood(ItemStack s) { return s != null && s.id >= 256 && Item.BY_ID[s.id] instanceof FoodItem; }
 
     public List<ItemStack> stacks() { List<ItemStack> l = new ArrayList<>(); for (ItemStack s : inv) if (s != null) l.add(s); return l; }

@@ -66,6 +66,9 @@ public final class BotConfig {
     /** Optional full Pure-AI raw motor control (default false: Selective Hybrid micro-AI is ON by default; toggle via /bot pureai on|off). */
     public static boolean pureAiMode = false;
     public static boolean selectiveMicroAi = true;
+    public static int microAiCombatRange = 8;
+    public static int microAiRangedRange = 16;
+    public static int microAiLongRange = 64;
     public static String pureAiModel = "minecraft-qwen:0.8b";
     public static int pureAiIntervalTicks = 12;
     /** Optional path override for the cross-version bot roster (/bot export, /bot import); empty = ~/.minecraft-through-the-ages/bot-roster.properties. */
@@ -112,6 +115,9 @@ public final class BotConfig {
         modelPerMinute = i(p, "model.perMinute", modelPerMinute);
         pureAiMode = b(p, "pureAiMode", pureAiMode);
         selectiveMicroAi = b(p, "selectiveMicroAi", selectiveMicroAi);
+        microAiCombatRange = i(p, "microAiCombatRange", microAiCombatRange);
+        microAiRangedRange = i(p, "microAiRangedRange", microAiRangedRange);
+        microAiLongRange = i(p, "microAiLongRange", microAiLongRange);
         pureAiModel = p.getProperty("pureAiModel", pureAiModel).trim();
         pureAiIntervalTicks = i(p, "pureAiIntervalTicks", pureAiIntervalTicks);
         rosterFile = p.getProperty("rosterFile", rosterFile).trim();
@@ -154,6 +160,9 @@ public final class BotConfig {
         p.setProperty("model.perMinute", "" + modelPerMinute);
         p.setProperty("pureAiMode", "" + pureAiMode);
         p.setProperty("selectiveMicroAi", "" + selectiveMicroAi);
+        p.setProperty("microAiCombatRange", "" + microAiCombatRange);
+        p.setProperty("microAiRangedRange", "" + microAiRangedRange);
+        p.setProperty("microAiLongRange", "" + microAiLongRange);
         p.setProperty("pureAiModel", pureAiModel);
         p.setProperty("pureAiIntervalTicks", "" + pureAiIntervalTicks);
         if (!rosterFile.isEmpty()) p.setProperty("rosterFile", rosterFile);

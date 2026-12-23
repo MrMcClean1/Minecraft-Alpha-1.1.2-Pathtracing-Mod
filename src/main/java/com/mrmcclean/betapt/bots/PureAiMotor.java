@@ -137,16 +137,46 @@ public final class PureAiMotor {
         return w.isChunkLoaded(x, y, z);
     }
 
-    /** Alpha Selective Hybrid: hand off close-range combat (hostile within 6m) or idle foraging to 0.8b while Brain owns shelters/chests/orders. */
+    private static boolean isLongRange(Entity e) {
+        String nm = e.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        return nm.contains("ghast") || nm.contains("blaze") || nm.contains("dragon") || nm.contains("wither");
+    }
+
+    private static boolean isIncomingProjectile(BotEntity b, Entity e) {
+        if (!e.isAlive() || e.onGround) return false;
+        String nm = e.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        if (!nm.contains("arrow") && !nm.contains("fireball") && !nm.contains("projectile")) return false;
+        double d = b.distanceTo(e);
+        if (d > 24.0 || d < 0.2) return false;
+        double spd2 = e.velocityX * e.velocityX + e.velocityY * e.velocityY + e.velocityZ * e.velocityZ;
+        if (spd2 < 0.004) return false;
+        double tx = b.x - e.x, ty = (b.y + 1.2) - e.y, tz = b.z - e.z;
+        double dot = (e.velocityX * tx + e.velocityY * ty + e.velocityZ * tz) / Math.sqrt(spd2 * (tx * tx + ty * ty + tz * tz) + 1e-6);
+        return dot > 0.35;
+    }
+
+    /** Alpha Selective Hybrid: smart variable combat range (melee 8m, ranged 16m, long-range flyers 64m with LOS, incoming projectiles <=24m). */
     @SuppressWarnings("unchecked")
     public static boolean shouldTakeMicroControl(Brain brain) {
         BotEntity b = brain.b;
         World w = Names.world(b);
         if (w == null || w.isMultiplayer) return false;
         if (brain.job == Brain.Job.NONE && brain.mode == Brain.Mode.AUTO && b.hasHome) return true;
-        Box box = Box.of(b.x - 6, b.y - 3, b.z - 6, b.x + 6, b.y + 3, b.z + 6);
+        int maxR = Math.max(BotConfig.microAiLongRange, Math.max(BotConfig.microAiCombatRange, BotConfig.microAiRangedRange));
+        int vertR = Math.min(32, Math.max(6, maxR / 2));
+        Box box = Box.of(b.x - maxR, b.y - vertR, b.z - maxR, b.x + maxR, b.y + vertR, b.z + maxR);
         for (Object o : w.getEntities(b, box)) {
-            if (o instanceof Monster && ((Entity) o).isAlive()) return true;
+            if (!(o instanceof Entity)) continue;
+            Entity e = (Entity) o;
+            if (!e.isAlive()) continue;
+            if (isIncomingProjectile(b, e)) return true;
+            if (e instanceof Monster || isLongRange(e)) {
+                String nm = e.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+                double req = isLongRange(e) ? BotConfig.microAiLongRange
+                        : ((nm.contains("skeleton") || nm.contains("creeper")) ? BotConfig.microAiRangedRange : BotConfig.microAiCombatRange);
+                double dist = b.distanceTo(e);
+                if (dist <= req && (dist <= BotConfig.microAiRangedRange || b.canSeeEntity(e))) return true;
+            }
         }
         return false;
     }
@@ -371,16 +401,34 @@ public final class PureAiMotor {
         String tgts = scanTargets(w, b, fx, fy, fz, yaw);
         if (!tgts.isEmpty()) sb.append("TARGETS:").append(tgts).append('\n');
 
-        // Entities within 14m
-        Box ebox = Box.of(b.x - 14, b.y - 6, b.z - 14, b.x + 14, b.y + 6, b.z + 14);
+        // Smart variable threat radar (incoming projectiles <=24m, mobs up to microAiLongRange with LOS)
+        int scanR = Math.max(14, Math.min(80, BotConfig.microAiLongRange));
+        int vertR = Math.min(32, Math.max(6, scanR / 2));
+        Box ebox = Box.of(b.x - scanR, b.y - vertR, b.z - scanR, b.x + scanR, b.y + vertR, b.z + scanR);
         List<Entity> near = new ArrayList<>();
         for (Object o : w.getEntities(b, ebox)) {
             if (o instanceof Entity) {
                 Entity e = (Entity) o;
-                if ((e instanceof MobEntity || e instanceof ItemEntity) && e.isAlive()) near.add(e);
+                if (!e.isAlive()) continue;
+                if (isIncomingProjectile(b, e)) { near.add(e); continue; }
+                if (e instanceof ItemEntity) { if (b.distanceTo(e) <= 14.0) near.add(e); continue; }
+                if (e instanceof MobEntity) {
+                    double d = b.distanceTo(e);
+                    if (isLongRange(e)) { if (d <= BotConfig.microAiLongRange && (d <= BotConfig.microAiRangedRange || b.canSeeEntity(e))) near.add(e); }
+                    else if (e instanceof Monster) {
+                        String nm = e.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+                        double r = (nm.contains("skeleton") || nm.contains("creeper")) ? Math.max(14, BotConfig.microAiRangedRange) : Math.max(14, BotConfig.microAiCombatRange);
+                        if (d <= r) near.add(e);
+                    } else if (d <= 14.0) near.add(e);
+                }
             }
         }
-        near.sort(Comparator.comparingDouble(e -> b.distanceTo(e)));
+        near.sort(Comparator.comparingDouble(e -> {
+            double d = b.distanceTo(e);
+            if (isIncomingProjectile(b, e)) return d * 0.05;
+            if (isLongRange(e)) return d * 0.25;
+            return d;
+        }));
         sb.append("ENTITIES:");
         if (near.isEmpty()) sb.append(" none");
         else {
@@ -390,7 +438,7 @@ public final class PureAiMotor {
                 double ex = e.x - b.x, ez = e.z - b.z;
                 double d = Math.hypot(ex, ez);
                 int rel = (int) wrapDeg((float) (Math.toDegrees(Math.atan2(-ex, ez)) - yaw));
-                String tag = (e instanceof Monster) ? "!" : (e instanceof ItemEntity ? "$" : "");
+                String tag = (isIncomingProjectile(b, e) || isLongRange(e)) ? "!!" : ((e instanceof Monster) ? "!" : (e instanceof ItemEntity ? "$" : ""));
                 String nm = (e instanceof ItemEntity) ? ("drop:" + itemName(((ItemEntity) e).item)) : e.getClass().getSimpleName().toLowerCase(Locale.ROOT);
                 sb.append(' ').append(tag).append(nm).append('@').append(String.format(Locale.ROOT, "%.1f", d)).append('(').append(rel).append("d)");
             }
