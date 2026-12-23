@@ -54,6 +54,11 @@ public class BotEntity extends MobEntity {
     public String botName() { return name; }
     public void setBotName(String n) { name = n; }
     public void hold(ItemStack st) { }
+    void setRawMotor(float fwd, float strafe, boolean jmp) {
+        this.forwardSpeed = fwd;
+        this.sidewaysSpeed = strafe;
+        this.jumping = jmp;
+    }
 
     @Override public String getTexture() { return "/char.png"; }
     @Override protected String getHurtSound() { return "random.hurt"; }
