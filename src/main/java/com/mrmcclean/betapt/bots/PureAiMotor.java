@@ -137,8 +137,22 @@ public final class PureAiMotor {
         return w.isChunkLoaded(x, y, z);
     }
 
+    /** Alpha Selective Hybrid: hand off close-range combat (hostile within 6m) or idle foraging to 0.8b while Brain owns shelters/chests/orders. */
+    @SuppressWarnings("unchecked")
+    public static boolean shouldTakeMicroControl(Brain brain) {
+        BotEntity b = brain.b;
+        World w = Names.world(b);
+        if (w == null || w.isMultiplayer) return false;
+        if (brain.job == Brain.Job.NONE && brain.mode == Brain.Mode.AUTO && b.hasHome) return true;
+        Box box = Box.of(b.x - 6, b.y - 3, b.z - 6, b.x + 6, b.y + 3, b.z + 6);
+        for (Object o : w.getEntities(b, box)) {
+            if (o instanceof Monster && ((Entity) o).isAlive()) return true;
+        }
+        return false;
+    }
+
     public static boolean tick(Brain brain) {
-        if (!BotConfig.pureAiMode || !BotConfig.modelOn || BotConfig.modelUrl == null || BotConfig.modelUrl.isEmpty()) {
+        if ((!BotConfig.pureAiMode && !BotConfig.selectiveMicroAi) || !BotConfig.modelOn || BotConfig.modelUrl == null || BotConfig.modelUrl.isEmpty()) {
             return false;
         }
         BotEntity b = brain.b;

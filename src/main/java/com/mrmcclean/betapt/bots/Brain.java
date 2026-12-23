@@ -130,7 +130,7 @@ public class Brain {
         doors();
         Guide.watch(this); // the owner's progress: says so when a step is done (progression guide, on by default)
         if (survive()) return; // first, before fighting or work (AltoClef's survival chain outranks every task)
-        if (BotConfig.pureAiMode && PureAiMotor.tick(this)) return;
+        if ((BotConfig.pureAiMode || (BotConfig.selectiveMicroAi && PureAiMotor.shouldTakeMicroControl(this))) && PureAiMotor.tick(this)) return;
         PlayerEntity owner = Bots.player(Names.world(b), b.owner);
         if (fight(owner)) return;
         if (b.health < 16 && eatCooldown == 0) eat();
