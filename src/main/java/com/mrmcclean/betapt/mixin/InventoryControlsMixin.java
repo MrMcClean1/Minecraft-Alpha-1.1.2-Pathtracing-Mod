@@ -30,7 +30,10 @@ public abstract class InventoryControlsMixin extends Screen implements InvContro
 
     private int betapt$mx, betapt$my;
 
-    private static boolean betapt$on() { return InvControls.on(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile()); }
+    private boolean betapt$on() {
+        if (minecraft == null || minecraft.world == null || minecraft.world.isMultiplayer) return false;
+        return InvControls.on(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile());
+    }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void betapt$click(int x, int y, int button, CallbackInfo ci) {

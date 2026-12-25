@@ -34,11 +34,15 @@ public class EffectsScreen extends Screen {
         this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(10, this.width / 2 - 155, top + 120, 150, 20, text(10)));
         this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(11, this.width / 2 + 5, top + 120, 150, 20, text(11)));
         this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(13, this.width / 2 - 155, top + 144, 150, 20, "Photo, time-lapse..."));
+        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(14, this.width / 2 + 5, top + 144, 150, 20, invTweaksText()));
         this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(12, this.width / 2 + 5, top + 168, 150, 20, "NVIDIA RTX..."));
         this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(200, this.width / 2 - 155, top + 168, 150, 20, "Done"));
     }
 
     private static String onOff(boolean b) { return b ? "ON" : "OFF"; }
+    private static String invTweaksText() {
+        return "Inventory tweaks: " + onOff(com.mrmcclean.betapt.inv.InvControls.on(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile()));
+    }
 
     private static String testText() {
         com.mrmcclean.betapt.config.BetaPTConfig.TestMode m = com.mrmcclean.betapt.config.BetaPTConfig.testMode();
@@ -78,7 +82,7 @@ public class EffectsScreen extends Screen {
             "Land past the tracer's range: distance, shadows, water...",
             "NVIDIA RTX: DLSS, Ray Reconstruction, Frame Generation...",
             "Photo mode and time-lapse recording.",
-            "",
+            "Shift-click chests/crafting, Ctrl+Shift move all, drag spread, R/mid-click sort.",
             "Volumetric clouds, valley mist, HDR bloom, ACES grading, caustics.",
     };
     private int hovered;
@@ -109,6 +113,7 @@ public class EffectsScreen extends Screen {
             }
             case 12 -> { this.minecraft.openScreen(new RtxScreen(this)); return; }
             case 13 -> { this.minecraft.openScreen(new PhotoOptionsScreen(this)); return; }
+            case 14 -> { com.mrmcclean.betapt.inv.InvControls.toggle(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile()); b.message = invTweaksText(); return; }
             case 200 -> { this.minecraft.openScreen(this.parent); return; }
             default -> { return; }
         }
