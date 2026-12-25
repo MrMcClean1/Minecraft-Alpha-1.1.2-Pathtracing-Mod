@@ -214,8 +214,12 @@ public final class PureAiMotor {
             final String botName = b.botName();
             final int ageAtStart = b.ticks;
             POOL.submit(() -> {
-                MotorAction act = queryOllama(baseUrl + "/api/chat", model, botName, obs);
+                double temp = st.consecutiveFails >= 2 ? 0.70 : 0.35;
+                MotorAction act = queryOllama(baseUrl + "/api/chat", model, botName, obs, temp);
                 if (act != null) {
+                    if (st.consecutiveFails >= 2 && act.forward == 0 && act.strafe == 0 && Math.abs(act.dyaw) < 10f && !act.attack && !act.use) {
+                        act = new MotorAction(1, 0, (ageAtStart & 1) == 0 ? 55f : -55f, 0f, true, false, false, false, false, act.hotbar, 12, "");
+                    }
                     st.pendingAction = act;
                 } else {
                     st.offlineBackoffUntilAge = ageAtStart + 200; // 10s backoff when Ollama offline
@@ -538,18 +542,18 @@ public final class PureAiMotor {
         return d;
     }
 
-    private static MotorAction queryOllama(String endpointUrl, String model, String botName, String obs) {
+    private static MotorAction queryOllama(String endpointUrl, String model, String botName, String obs, double temperature) {
         HttpURLConnection conn = null;
         try {
             String body = "{"
                     + "\"model\":" + jsonStr(model) + ","
-                    + "\"stream\":false,\"think\":false,"
+                    + "\"stream\":false,\"think\":false,\"keep_alive\":\"30m\","
                     + "\"messages\":["
                     + "{\"role\":\"system\",\"content\":" + jsonStr(SYSTEM_PROMPT + "\nAgent=" + botName) + "},"
                     + "{\"role\":\"user\",\"content\":" + jsonStr(obs) + "}"
                     + "],"
                     + "\"format\":" + SCHEMA_JSON + ","
-                    + "\"options\":{\"temperature\":0.35,\"num_predict\":110,\"num_ctx\":2048}"
+                    + "\"options\":{\"temperature\":" + String.format(Locale.ROOT, "%.2f", temperature) + ",\"num_predict\":180,\"num_ctx\":2048}"
                     + "}";
             conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
             conn.setRequestMethod("POST");
@@ -592,6 +596,7 @@ public final class PureAiMotor {
             boolean spr = readBool(j, "sprint", false) && !snk;
             boolean atk = readBool(j, "attack", false);
             boolean use = readBool(j, "use", false);
+            if (spr && fwd == 0 && str == 0 && !atk && !use) fwd = 1;
             int hb = clampInt(readInt(j, "hotbar", 0), 0, 8);
             int dur = clampInt(readInt(j, "duration_ticks", 10), 4, 20);
             return new MotorAction(fwd, str, dyaw, dpitch, jmp, snk, spr, atk, use, hb, dur, "");
