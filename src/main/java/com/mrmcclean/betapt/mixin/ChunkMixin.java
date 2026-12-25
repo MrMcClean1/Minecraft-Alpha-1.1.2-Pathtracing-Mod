@@ -36,6 +36,15 @@ public class ChunkMixin {
     @Inject(method = "unpackChunkData", at = @At("RETURN"))
     private void betapt$fromServer(byte[] bytes, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int offset,
                                    CallbackInfoReturnable<Integer> cir) {
+        WorldChunk self = (WorldChunk) (Object) this;
+        // A16-01 / A112-02: Refresh heightmap after SMP chunk packet unpack to prevent dark seam columns
+        self.populateHeightMapOnly();
+        VoxelWorld.markDirty(self);
+    }
+
+    @Inject(method = "unload", at = @At("HEAD"))
+    private void betapt$onUnload(CallbackInfo ci) {
+        // A16-05 / A112-04: Evict unloaded chunk state cleanly to avoid Far render-distance leaks
         VoxelWorld.markDirty((WorldChunk) (Object) this);
     }
 }

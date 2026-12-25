@@ -2,7 +2,9 @@ package com.mrmcclean.betapt.mixin;
 
 import com.mrmcclean.betapt.render.PathTracer;
 import net.minecraft.entity.Entity;
+import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -14,13 +16,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(Entity.class)
 public abstract class EntityLightMixin {
+    @Shadow protected World world;
+
     @Inject(method = "getBrightness", at = @At("HEAD"), cancellable = true)
     private void betapt$particleLight(float tickDelta, CallbackInfoReturnable<Float> cir) {
-        if (!((Object) this instanceof net.minecraft.client.entity.particle.Particle)) return;
-        PathTracer pt = PathTracer.INSTANCE;
-        if (!pt.particleLightActive()) return;
         Entity e = (Entity) (Object) this;
-        float b = pt.lightAt(e.x, e.y, e.z);
-        if (b >= 0) cir.setReturnValue(b);
+        if ((Object) this instanceof net.minecraft.client.entity.particle.Particle) {
+            PathTracer pt = PathTracer.INSTANCE;
+            if (pt.particleLightActive()) {
+                float b = pt.lightAt(e.x, e.y, e.z);
+                if (b >= 0) {
+                    cir.setReturnValue(b);
+                    return;
+                }
+            }
+        }
+        // A16-02 / A112-02: Prevent pitch-black mob/player glitch when standing inside slabs, stairs, or on chunk seams
+        if (this.world != null) {
+            int bx = (int) Math.floor(e.x);
+            int by = Math.max(0, Math.min(127, (int) Math.floor(e.y + e.eyeHeight * 0.5)));
+            int bz = (int) Math.floor(e.z);
+            int id = this.world.getBlock(bx, by, bz);
+            if (id == 44 || id == 53 || id == 67) {
+                float above = this.world.getBrightness(bx, Math.min(127, by + 1), bz);
+                if (above > 0.05f) cir.setReturnValue(above);
+            }
+        }
     }
 }
