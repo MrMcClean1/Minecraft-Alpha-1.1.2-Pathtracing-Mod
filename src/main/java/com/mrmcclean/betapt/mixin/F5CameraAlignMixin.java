@@ -1,5 +1,6 @@
 package com.mrmcclean.betapt.mixin;
 
+import com.mrmcclean.betapt.render.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.entity.mob.player.PlayerEntity;
@@ -15,64 +16,35 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.util.Properties;
-
 /**
- * Fixes Alpha a1.0.16's crooked F5 third-person camera (-10 deg yaw / +2 deg pitch parallax bug where
- * the crosshair aimed 0.7 blocks right of the targeted block outline) and adds F8 cycling across:
- *   0 = Behind-the-Back (Centered, 100% collinear with crosshair)
- *   1 = Shoulder Right (Aim-Converged onto live crosshair target)
- *   2 = Shoulder Left  (Aim-Converged onto live crosshair target)
+ * Config-driven, pixel-aligned F5 third-person camera for Alpha a1.1.2_01.
+ * Drives BOTH OpenGL and Path Tracing from the exact same GL_MODELVIEW_MATRIX across:
+ *   0 = Centered (collinear with crosshair)
+ *   1 = Shoulder Right (aim-converged onto live crosshair target)
+ *   2 = Shoulder Left  (aim-converged onto live crosshair target)
+ * All distances, offsets, lift, smoothing, and cycle key are configurable in config/camera.properties.
  */
 @Mixin(GameRenderer.class)
 public abstract class F5CameraAlignMixin {
     @Shadow private Minecraft minecraft;
-    @Unique private static int betapt$f5Style = 0; // 0=Centered (default aligned), 1=Shoulder Right, 2=Shoulder Left
-    @Unique private static boolean betapt$f5Loaded = false;
-    @Unique private static boolean betapt$f8Held = false;
-    @Unique private static double betapt$smoothReach = 4.5;
-
-    @Unique
-    private static void betapt$loadF5() {
-        if (betapt$f5Loaded) return;
-        betapt$f5Loaded = true;
-        try {
-            File f = new File(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile(), "camera.properties");
-            if (f.isFile()) {
-                Properties p = new Properties();
-                try (FileInputStream in = new FileInputStream(f)) { p.load(in); }
-                betapt$f5Style = Math.max(0, Math.min(2, Integer.parseInt(p.getProperty("f5Style", "0").trim())));
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    @Unique
-    private static void betapt$saveF5() {
-        try {
-            File f = new File(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toFile(), "camera.properties");
-            if (f.getParentFile() != null) f.getParentFile().mkdirs();
-            Properties p = new Properties();
-            p.setProperty("f5Style", Integer.toString(betapt$f5Style));
-            try (FileOutputStream out = new FileOutputStream(f)) { p.store(out, "F5 Third-Person Camera Style (0=Centered, 1=Shoulder Right, 2=Shoulder Left; F8 cycles)"); }
-        } catch (Throwable ignored) {}
-    }
+    @Unique private static boolean betapt$cycleKeyHeld = false;
+    @Unique private static double betapt$smoothReach = -1.0;
 
     @Inject(method = "transformCamera", at = @At("HEAD"), cancellable = true)
     private void alphapt$alignedF5Camera(float tickDelta, CallbackInfo ci) {
         if (this.minecraft == null || this.minecraft.player == null || this.minecraft.options == null) return;
-        betapt$loadF5();
-        boolean f8 = this.minecraft.screen == null && Keyboard.isKeyDown(Keyboard.KEY_F8);
-        if (f8 && !betapt$f8Held) {
-            betapt$f5Style = (betapt$f5Style + 1) % 3;
-            betapt$saveF5();
-            String label = betapt$f5Style == 0 ? "Centered (Aligned)"
-                    : (betapt$f5Style == 1 ? "Shoulder Right (Aligned)" : "Shoulder Left (Aligned)");
+        Camera.ensureConfigLoaded();
+        if (betapt$smoothReach < 0.0) betapt$smoothReach = Camera.defaultAimDistance;
+
+        int keyCode = Camera.cycleKeyCode();
+        boolean keyDown = keyCode != 0 && this.minecraft.screen == null && Keyboard.isKeyDown(keyCode);
+        if (keyDown && !betapt$cycleKeyHeld) {
+            Camera.cycleThirdPersonStyle();
+            String label = Camera.thirdPersonStyle == 0 ? "Centered (Aligned)"
+                    : (Camera.thirdPersonStyle == 1 ? "Shoulder Right (Aligned)" : "Shoulder Left (Aligned)");
             if (this.minecraft.gui != null) this.minecraft.gui.addChatMessage("[F5 Camera] " + label);
         }
-        betapt$f8Held = f8;
+        betapt$cycleKeyHeld = keyDown;
 
         if (!this.minecraft.options.perspective) return;
 
@@ -84,19 +56,27 @@ public abstract class F5CameraAlignMixin {
         float pitch = p.lastPitch + (p.pitch - p.lastPitch) * tickDelta;
 
         float rad = (float) Math.PI / 180.0F;
-        double backX = MathHelper.sin(yaw * rad) * MathHelper.cos(pitch * rad);
-        double backY = -MathHelper.sin(pitch * rad);
-        double backZ = -MathHelper.cos(yaw * rad) * MathHelper.cos(pitch * rad);
-        // Right vector in world XZ plane (perpendicular to look direction)
-        double rightX = -MathHelper.cos(yaw * rad);
-        double rightZ = -MathHelper.sin(yaw * rad);
+        double sinY = MathHelper.sin(yaw * rad);
+        double cosY = MathHelper.cos(yaw * rad);
+        double sinP = MathHelper.sin(pitch * rad);
+        double cosP = MathHelper.cos(pitch * rad);
 
-        double wantDist = (betapt$f5Style == 0) ? 4.0 : 3.4;
-        double sideSign = (betapt$f5Style == 1) ? 1.0 : ((betapt$f5Style == 2) ? -1.0 : 0.0);
-        double wantSide = sideSign * 0.55;
-        double liftY = (betapt$f5Style == 0) ? 0.0 : 0.12;
+        double backX = sinY * cosP;
+        double backY = sinP;
+        double backZ = -cosY * cosP;
+        double rightX = -cosY;
+        double rightZ = -sinY;
+        double upX = -sinY * sinP;
+        double upY = cosP;
+        double upZ = cosY * sinP;
 
-        // Wall-collision-safe pullback raycast (8 corners like vanilla)
+        int style = Camera.thirdPersonStyle;
+        double wantDist = (style == 0) ? Camera.centeredDistance : Camera.shoulderDistance;
+        double sideSign = (style == 1) ? 1.0 : ((style == 2) ? -1.0 : 0.0);
+        double wantSide = sideSign * Camera.shoulderOffset;
+        double wantLift = (style == 0) ? 0.0 : Camera.shoulderLiftY;
+        double pad = Camera.wallClipPadding;
+
         double camDist = wantDist;
         for (int i = 0; i < 8; i++) {
             float ox = ((i & 1) * 2 - 1) * 0.1F;
@@ -104,43 +84,52 @@ public abstract class F5CameraAlignMixin {
             float oz = (((i >> 2) & 1) * 2 - 1) * 0.1F;
             HitResult hit = this.minecraft.world.rayTrace(
                     Vec3d.fromPool(px + ox, py + oy, pz + oz),
-                    Vec3d.fromPool(px + backX * camDist + ox, py + backY * camDist + liftY + oy, pz + backZ * camDist + oz));
-            if (hit != null) {
+                    Vec3d.fromPool(px + backX * camDist + ox, py + backY * camDist + oy, pz + backZ * camDist + oz));
+            if (hit != null && hit.facePos != null) {
                 double d = hit.facePos.distanceTo(Vec3d.fromPool(px, py, pz));
-                if (d < camDist) camDist = Math.max(0.2, d - 0.15);
+                if (d < camDist) camDist = Math.max(0.2, d - pad);
             }
         }
 
-        // Wall-collision-safe shoulder slide
+        double bx = px + backX * camDist;
+        double by = py + backY * camDist;
+        double bz = pz + backZ * camDist;
         double actualSide = wantSide;
-        if (Math.abs(wantSide) > 0.001) {
-            double bx = px + backX * camDist;
-            double by = py + backY * camDist + liftY;
-            double bz = pz + backZ * camDist;
+        double actualLift = wantLift;
+        if (Math.abs(wantSide) > 0.001 || Math.abs(wantLift) > 0.001) {
+            double tx = bx + rightX * wantSide + upX * wantLift;
+            double ty = by + upY * wantLift;
+            double tz = bz + rightZ * wantSide + upZ * wantLift;
             HitResult sideHit = this.minecraft.world.rayTrace(
                     Vec3d.fromPool(bx, by, bz),
-                    Vec3d.fromPool(bx + rightX * wantSide, by, bz + rightZ * wantSide));
-            if (sideHit != null) {
+                    Vec3d.fromPool(tx, ty, tz));
+            if (sideHit != null && sideHit.facePos != null) {
+                double fullLen = Math.sqrt(wantSide * wantSide + wantLift * wantLift);
                 double sd = sideHit.facePos.distanceTo(Vec3d.fromPool(bx, by, bz));
-                actualSide = sideSign * Math.max(0.0, sd - 0.18);
+                double frac = fullLen > 1e-4 ? Math.max(0.0, (sd - pad) / fullLen) : 0.0;
+                actualSide = wantSide * frac;
+                actualLift = wantLift * frac;
             }
         }
 
-        // Dynamic aim-convergence so the crosshair aligns directly on the targeted block/mob in Shoulder mode
-        double targetDist = 5.5;
-        HitResult aim = this.minecraft.crosshairTarget;
-        if (aim != null && aim.facePos != null) {
-            double d = aim.facePos.distanceTo(Vec3d.fromPool(px, py, pz));
-            targetDist = Math.max(2.0, Math.min(16.0, d));
+        float convergeYaw = 0.0F;
+        float convergePitch = 0.0F;
+        if (Camera.aimConvergenceEnabled && (Math.abs(actualSide) > 0.001 || Math.abs(actualLift) > 0.001)) {
+            double targetDist = Camera.defaultAimDistance;
+            HitResult aim = this.minecraft.crosshairTarget;
+            if (aim != null && aim.facePos != null) {
+                double d = aim.facePos.distanceTo(Vec3d.fromPool(px, py, pz));
+                targetDist = Math.max(Camera.minAimDistance, Math.min(Camera.maxAimDistance, d));
+            }
+            betapt$smoothReach += (targetDist - betapt$smoothReach) * Camera.aimConvergeSmoothing;
+            double depth = camDist + betapt$smoothReach;
+            convergeYaw = (float) Math.toDegrees(Math.atan2(actualSide, depth));
+            convergePitch = (float) Math.toDegrees(Math.atan2(actualLift, Math.hypot(actualSide, depth)));
         }
-        betapt$smoothReach += (targetDist - betapt$smoothReach) * 0.25;
-        float convergeYaw = (Math.abs(actualSide) > 0.001)
-                ? (float) Math.toDegrees(Math.atan2(actualSide, camDist + betapt$smoothReach))
-                : 0.0F;
 
-        // Build clean camera transform: converge yaw -> eye-space shift -> world rotation
-        GL11.glRotatef(-convergeYaw, 0.0F, 1.0F, 0.0F);
-        GL11.glTranslatef((float) (-actualSide), (float) (-liftY), (float) (-camDist));
+        if (Math.abs(convergePitch) > 0.001F) GL11.glRotatef(convergePitch, 1.0F, 0.0F, 0.0F);
+        if (Math.abs(convergeYaw) > 0.001F) GL11.glRotatef(-convergeYaw, 0.0F, 1.0F, 0.0F);
+        GL11.glTranslatef((float) (-actualSide), (float) (-actualLift), (float) (-camDist));
         GL11.glRotatef(pitch, 1.0F, 0.0F, 0.0F);
         GL11.glRotatef(yaw + 180.0F, 0.0F, 1.0F, 0.0F);
         ci.cancel();
