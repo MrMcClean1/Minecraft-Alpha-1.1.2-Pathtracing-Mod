@@ -14,29 +14,32 @@ public class EffectsScreen extends Screen {
 
     public EffectsScreen(Screen parent) { this.parent = parent; }
 
+    private UiLayout layout;
+
     @Override
     @SuppressWarnings("unchecked")
     public void init() {
-        int left = this.width / 2 - 155, right = this.width / 2 + 5, top = this.height / 6;
+        UiLayout l = this.layout = new UiLayout(this.width, this.height, 8, true, true);
+        int c0x = l.colX(0, 2), c0w = l.colW(0, 2);
+        int c1x = l.colX(1, 2), c1w = l.colW(1, 2);
+        int bh = l.btnH;
         this.buttons.clear();
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(1, left, top, 150, 20, text(1)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(2, right, top, 150, 20, text(2)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(3, left, top + 24, 150, 20, text(3)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(4, right, top + 24, 150, 20, text(4)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(5, left, top + 48, 150, 20, text(5)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(6, right, top + 48, 150, 20, text(6)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(8, left, top + 72, 150, 20, text(8)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(9, right, top + 72, 150, 20, text(9)));
-        // cinematic shader mode and the test switch share this row
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(15, left, top + 96, 150, 20, text(15)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(7, right, top + 96, 150, 20, testText()));
-        // particles and rain (moved here from the main page, which has the Quality button now)
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(10, this.width / 2 - 155, top + 120, 150, 20, text(10)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(11, this.width / 2 + 5, top + 120, 150, 20, text(11)));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(13, this.width / 2 - 155, top + 144, 150, 20, "Photo, time-lapse..."));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(14, this.width / 2 + 5, top + 144, 150, 20, invTweaksText()));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(12, this.width / 2 + 5, top + 168, 150, 20, "NVIDIA RTX..."));
-        this.buttons.add(new com.mrmcclean.betapt.gui.PtButton(200, this.width / 2 - 155, top + 168, 150, 20, "Done"));
+        this.buttons.add(new PtButton(1, c0x, l.rowY(0), c0w, bh, text(1)));
+        this.buttons.add(new PtButton(2, c1x, l.rowY(0), c1w, bh, text(2)));
+        this.buttons.add(new PtButton(3, c0x, l.rowY(1), c0w, bh, text(3)));
+        this.buttons.add(new PtButton(4, c1x, l.rowY(1), c1w, bh, text(4)));
+        this.buttons.add(new PtButton(5, c0x, l.rowY(2), c0w, bh, text(5)));
+        this.buttons.add(new PtButton(6, c1x, l.rowY(2), c1w, bh, text(6)));
+        this.buttons.add(new PtButton(8, c0x, l.rowY(3), c0w, bh, text(8)));
+        this.buttons.add(new PtButton(9, c1x, l.rowY(3), c1w, bh, text(9)));
+        this.buttons.add(new PtButton(15, c0x, l.rowY(4), c0w, bh, text(15)));
+        this.buttons.add(new PtButton(7, c1x, l.rowY(4), c1w, bh, testText()));
+        this.buttons.add(new PtButton(10, c0x, l.rowY(5), c0w, bh, text(10)));
+        this.buttons.add(new PtButton(11, c1x, l.rowY(5), c1w, bh, text(11)));
+        this.buttons.add(new PtButton(13, c0x, l.rowY(6), c0w, bh, "Photo, time-lapse..."));
+        this.buttons.add(new PtButton(14, c1x, l.rowY(6), c1w, bh, invTweaksText()));
+        this.buttons.add(new PtButton(200, c0x, l.rowY(7), c0w, bh, "Done"));
+        this.buttons.add(new PtButton(12, c1x, l.rowY(7), c1w, bh, "NVIDIA RTX..."));
     }
 
     private static String onOff(boolean b) { return b ? "ON" : "OFF"; }
@@ -123,15 +126,17 @@ public class EffectsScreen extends Screen {
     @Override
     public void render(int mouseX, int mouseY, float delta) {
         this.renderBackground();
-        int top = this.height / 6;
-        if (top - 20 >= 2) this.drawCenteredString(this.textRenderer, "Path Tracer Effects", this.width / 2, top - 20, 0xFFFFFF);
+        UiLayout l = this.layout != null ? this.layout : new UiLayout(this.width, this.height, 8, true, true);
+        this.drawCenteredString(this.textRenderer, "Path Tracer Effects", this.width / 2, l.titleY, 0xFFFFFF);
         hovered = 0;
         for (Object o : this.buttons) {
             ButtonWidget w = (ButtonWidget) o;
-            if (w.id >= 1 && w.id <= 15 && mouseX >= w.x && mouseY >= w.y && mouseX < w.x + 150 && mouseY < w.y + 20) hovered = w.id;
+            int bw = ((com.mrmcclean.betapt.mixin.ButtonWidgetAccessor) w).betapt$width();
+            int bh = ((com.mrmcclean.betapt.mixin.ButtonWidgetAccessor) w).betapt$height();
+            if (w.id >= 1 && w.id <= 15 && mouseX >= w.x && mouseY >= w.y && mouseX < w.x + bw && mouseY < w.y + bh) hovered = w.id;
         }
         String help = hovered > 0 ? HELP[hovered] : "Presets set these too. Done on the main page saves.";
-        this.drawCenteredString(this.textRenderer, help, this.width / 2, Math.min(this.height - 10, top + 194), 0xA0A0A0); // under Done
+        this.drawCenteredString(this.textRenderer, help, this.width / 2, l.footerY, 0xA0A0A0);
         super.render(mouseX, mouseY, delta);
     }
 }

@@ -2,19 +2,23 @@ package com.mrmcclean.betapt.golden;
 
 import com.mrmcclean.betapt.bots.Names;
 import com.mrmcclean.betapt.gui.PtButton;
+import com.mrmcclean.betapt.gui.UiLayout;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 
 import java.util.List;
 
 /**
- * Lightweight in-game recipe viewer for Alpha 1.1.2 (reads CraftingManager live).
+ * Lightweight in-game recipe viewer for Alpha (reads CraftingManager live, dynamically sized per screen).
  */
 public class GoldenRecipesScreen extends Screen {
     private final Screen parent;
     private final List<GoldenAge.RecipeHint> list;
     private int page = 0;
-    private static final int PER_PAGE = 8;
+
+    private int perPage() {
+        return Math.max(1, (this.height - 62) / 22);
+    }
 
     public GoldenRecipesScreen(Screen parent, String query) {
         this.parent = parent;
@@ -25,21 +29,26 @@ public class GoldenRecipesScreen extends Screen {
     @SuppressWarnings("unchecked")
     public void init() {
         this.buttons.clear();
-        int y = this.height - 28;
-        int pages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
-        ButtonWidget prev = new PtButton(1, this.width / 2 - 150, y, 70, 20, "< Prev");
+        UiLayout l = new UiLayout(this.width, this.height, 1, true, false);
+        int per = perPage();
+        int pages = Math.max(1, (list.size() + per - 1) / per);
+        if (page >= pages) page = pages - 1;
+        int y = Math.max(30, this.height - 26);
+        ButtonWidget prev = new PtButton(1, l.colX(0, 3), y, l.colW(0, 3), 20, "< Prev");
         prev.active = page > 0;
-        ButtonWidget next = new PtButton(2, this.width / 2 + 80, y, 70, 20, "Next >");
+        ButtonWidget done = new PtButton(200, l.colX(1, 3), y, l.colW(1, 3), 20, "Done");
+        ButtonWidget next = new PtButton(2, l.colX(2, 3), y, l.colW(2, 3), 20, "Next >");
         next.active = page + 1 < pages;
         this.buttons.add(prev);
-        this.buttons.add(new PtButton(200, this.width / 2 - 70, y, 140, 20, "Done"));
+        this.buttons.add(done);
         this.buttons.add(next);
     }
 
     @Override
     protected void buttonClicked(ButtonWidget button) {
         if (!button.active) return;
-        int pages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
+        int per = perPage();
+        int pages = Math.max(1, (list.size() + per - 1) / per);
         if (button.id == 1 && page > 0) { page--; init(); }
         else if (button.id == 2 && page + 1 < pages) { page++; init(); }
         else if (button.id == 200) this.minecraft.openScreen(this.parent);
@@ -48,15 +57,17 @@ public class GoldenRecipesScreen extends Screen {
     @Override
     public void render(int mouseX, int mouseY, float tickDelta) {
         this.renderBackground();
-        int pages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
-        this.drawCenteredString(this.textRenderer, "Alpha 1.1.2 Recipes (page " + (page + 1) + "/" + pages + ", " + list.size() + " total)", this.width / 2, 12, 0xFFFFFF);
-        int start = page * PER_PAGE;
-        int end = Math.min(list.size(), start + PER_PAGE);
-        int y = 30;
+        int per = perPage();
+        int pages = Math.max(1, (list.size() + per - 1) / per);
+        this.drawCenteredString(this.textRenderer, "Alpha Recipes (page " + (page + 1) + "/" + pages + ", " + list.size() + " total)", this.width / 2, 10, 0xFFFFFF);
+        int start = page * per;
+        int end = Math.min(list.size(), start + per);
+        int y = 26;
+        int maxChars = Math.max(24, (this.width - 28) / 6);
         for (int i = start; i < end; i++) {
             GoldenAge.RecipeHint h = list.get(i);
             String line = h.summary();
-            if (line.length() > 74) line = line.substring(0, 71) + "...";
+            if (line.length() > maxChars) line = line.substring(0, maxChars - 3) + "...";
             this.drawString(this.textRenderer, line, 14, y, 0xE0E0E0);
             StringBuilder shape = new StringBuilder("  [" + h.width + "x" + h.height + "] ");
             for (int r = 0; r < h.height; r++) {
@@ -69,7 +80,7 @@ public class GoldenRecipesScreen extends Screen {
                 }
             }
             String sh = shape.toString();
-            if (sh.length() > 74) sh = sh.substring(0, 71) + "...";
+            if (sh.length() > maxChars) sh = sh.substring(0, maxChars - 3) + "...";
             this.drawString(this.textRenderer, sh, 14, y + 9, 0x90C890);
             y += 22;
         }
